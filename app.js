@@ -79,7 +79,7 @@ function frame(solo) {
   $('#app').classList.toggle('solo', !!solo);
   if (solo) return;
   const r = S.route, a = isAdmin();
-  const items = a ? [['#/office', 'grid', 'לוח בקרה'], ['#/office/files', 'book', 'תיקי לקוחות'], ['#/office/review', 'bolt', 'קליטת חומרים'], ['#/office/filings', 'chart', 'דיווחים'], ['#/office/settings', 'gear', 'הגדרות']]
+  const items = a ? [['#/office', 'grid', 'לוח בקרה'], ['#/office/files', 'book', 'תיקי לקוחות'], ['#/office/review', 'bolt', 'קליטת חומרים'], ['#/office/filings', 'chart', 'דיווחים'], ['https://reports.atia-shriki.com', 'doc', 'דוחות שנתיים'], ['#/office/settings', 'gear', 'הגדרות']]
     : [['#/biz', 'grid', 'העסק שלי'], ['#/biz/new', 'doc', 'מסמך חדש'], ['#/biz/expenses', 'bolt', 'הוצאות'], ['#/biz/office', 'link', 'המשרד שלי'], ['#/biz/settings', 'gear', 'הגדרות']];
   const cur = location.hash.split('?')[0] || (a ? '#/office' : '#/biz');
   const isCur = h => cur === h || (h !== '#/office' && h !== '#/biz' && cur.startsWith(h));
@@ -750,7 +750,7 @@ async function route() {
 
 /* ---------- global events ---------- */
 document.addEventListener('click', async e => {
-  const h = e.target.closest('[data-href]'); if (h) { e.preventDefault(); go(h.dataset.href); return; }
+  const h = e.target.closest('[data-href]'); if (h) { e.preventDefault(); if (/^https?:/.test(h.dataset.href)) { location.href = h.dataset.href; return; } go(h.dataset.href); return; }
   const a = e.target.closest('[data-act]');
   if (a && a.dataset.act === 'logout') { await sb.auth.signOut(); S.profile = null; S.client = null; go('#/login'); }
 });
