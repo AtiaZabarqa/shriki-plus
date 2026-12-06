@@ -79,12 +79,12 @@ function frame(solo) {
   $('#app').classList.toggle('solo', !!solo);
   if (solo) return;
   const r = S.route, a = isAdmin();
-  const items = a ? [['#/office', 'grid', 'לוח בקרה'], ['#/office/files', 'book', 'תיקי לקוחות'], ['#/office/review', 'bolt', 'קליטת חומרים'], ['#/office/filings', 'chart', 'דיווחים'], ['https://reports.atia-shriki.com', 'doc', 'דוחות שנתיים'], ['#/office/settings', 'gear', 'הגדרות']]
+  const items = a ? [['#/office', 'grid', 'לוח בקרה'], ['#/office/files', 'book', 'תיקי לקוחות'], ['#/office/review', 'bolt', 'קליטת חומרים'], ['#/office/filings', 'chart', 'דיווחים'], ['#/office/fees', 'users', 'גביית שכ"ט'], ['https://reports.atia-shriki.com', 'doc', 'דוחות שנתיים'], ['#/office/settings', 'gear', 'הגדרות']]
     : [['#/biz', 'grid', 'העסק שלי'], ['#/biz/new', 'doc', 'מסמך חדש'], ['#/biz/expenses', 'bolt', 'הוצאות'], ['#/biz/office', 'link', 'המשרד שלי'], ['#/biz/settings', 'gear', 'הגדרות']];
   const cur = location.hash.split('?')[0] || (a ? '#/office' : '#/biz');
   const isCur = h => cur === h || (h !== '#/office' && h !== '#/biz' && cur.startsWith(h));
   $('#rail').innerHTML = `<div class="logo">${LOGO}</div>` + items.map(([h, i, n]) => `<button data-href="${h}" ${isCur(h) ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`).join('') + `<div class="sp"></div><button data-act="logout">${ic('out')}יציאה</button>`;
-  const pills = a ? [['#/office', 'לוח בקרה'], ['#/office/files', 'הנהלת חשבונות'], ['#/office/filings', 'מעקב ביצוע'], ['#/office/import', 'יבוא תיקים'], ['#/office/settings', 'הגדרות']]
+  const pills = a ? [['#/office', 'לוח בקרה'], ['#/office/files', 'הנהלת חשבונות'], ['#/office/filings', 'מעקב ביצוע'], ['#/office/fees', 'גביית שכ"ט'], ['#/office/import', 'יבוא תיקים'], ['#/office/settings', 'הגדרות']]
     : [['#/biz', 'העסק שלי'], ['#/biz/docs', 'מסמכים'], ['#/biz/customers', 'לקוחות'], ['#/biz/expenses', 'הוצאות'], ['#/biz/office', 'המשרד שלי']];
   $('#top').innerHTML = pills.map(([h, n]) => `<button class="pill" data-href="${h}" ${isCur(h) ? 'aria-current="page"' : ''}>${n}</button>`).join('') + `<div class="sp"></div><span class="who">${esc(S.profile?.full_name || S.profile?.email || '')}${a ? ' · משרד' : ''}</span>`;
 }
@@ -501,7 +501,7 @@ async function officeHome() {
     pillsRow([['יצירת תיק', '#/office/new'], ['יבוא תיקים', '#/office/import'], ['קליטת הוצאות', '#/office/review'], ['דיווח מע"מ', '#/office/filings?kind=vat'], ['הזמנת לקוח לפורטל', '#/office/invite']]) +
     `<div class="k4" style="margin-bottom:22px"><div class="card kpi"><small>תיקים פעילים</small><b>${rows.length}</b><em>${rows.filter(r => r.has_login).length} מחוברים לפורטל</em></div><div class="card kpi"><small>הוצאות לקליטה</small><b>${pend}</b></div><div class="card kpi"><small>דיווחים באיחור</small><b style="color:${overdue ? 'var(--bad)' : 'inherit'}">${overdue}</b></div><div class="card kpi"><small>דיווחים ב-14 הימים הקרובים</small><b>${open.length - overdue}</b></div></div>
     <div class="sect"><h2>מודולים</h2></div>` +
-    tiles([['books', 'תיקי לקוחות', '#/office/files', rows.length + ' תיקים'], ['office', 'בקשות חיבור', '#/office/files', 'עסקים שאישרו גישה', newc || null], ['inbox', 'קליטת חומרים', '#/office/review', 'הוצאות לבדיקה', pend || null], ['vat', 'דיווחי מע"מ', '#/office/filings?kind=vat', null, cnt('vat')], ['advances', 'מקדמות מס הכנסה', '#/office/filings?kind=income_tax_advance', null, cnt('income_tax_advance')], ['payroll', 'ניכויים (102)', '#/office/filings?kind=withholding_102', null, cnt('withholding_102')], ['ni', 'ביטוח לאומי', '#/office/filings?kind=ni_advance', null, cnt('ni_advance')], ['annual', 'דוחות שנתיים', '#/office/filings?kind=annual_report'], ['reports', 'מעקב ביצוע', '#/office/filings', 'כל המועדים'], ['newfile', 'יצירת תיק', '#/office/new'], ['upload', 'יבוא תיקים', '#/office/import', 'מאקסל'], ['customers', 'הזמנת לקוחות', '#/office/invite', 'קישור הרשמה'], ['settings', 'הגדרות משרד', '#/office/settings']]) +
+    tiles([['books', 'תיקי לקוחות', '#/office/files', rows.length + ' תיקים'], ['office', 'בקשות חיבור', '#/office/files', 'עסקים שאישרו גישה', newc || null], ['inbox', 'קליטת חומרים', '#/office/review', 'הוצאות לבדיקה', pend || null], ['vat', 'דיווחי מע"מ', '#/office/filings?kind=vat', null, cnt('vat')], ['advances', 'מקדמות מס הכנסה', '#/office/filings?kind=income_tax_advance', null, cnt('income_tax_advance')], ['payroll', 'ניכויים (102)', '#/office/filings?kind=withholding_102', null, cnt('withholding_102')], ['ni', 'ביטוח לאומי', '#/office/filings?kind=ni_advance', null, cnt('ni_advance')], ['annual', 'דוחות שנתיים', '#/office/filings?kind=annual_report'], ['reports', 'מעקב ביצוע', '#/office/filings', 'כל המועדים'], ['income', 'גביית שכר טרחה', '#/office/fees', 'חיובים ותשלומים'], ['newfile', 'יצירת תיק', '#/office/new'], ['upload', 'יבוא תיקים', '#/office/import', 'מאקסל'], ['customers', 'הזמנת לקוחות', '#/office/invite', 'קישור הרשמה'], ['settings', 'הגדרות משרד', '#/office/settings']]) +
     (miss ? `<div class="banner" style="background:var(--badbg);color:var(--bad);border-color:#c2331b55">${miss} חשבוניות של לקוחות חסרות מספר הקצאה</div>` : '') +
     `<div class="banner">הלקוחות רואים רק הפקת מסמכים והעלאת הוצאות. הנהלת החשבונות, הדוחות והדיווחים זמינים רק לך.</div>`);
 }
@@ -697,6 +697,64 @@ async function officeSettings() {
   const f = $('#stf'); if (f) f.onsubmit = async e => { e.preventDefault(); try { await q(sb.rpc('staff_add', { p_email: new FormData(f).get('e') })); toast('נוסף'); route(); } catch (er) { fail(er); } };
   document.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { if (!await confirmBox('הסרת איש צוות', `להסיר את ${b.dataset.rm}?`, 'הסרה')) return; try { await q(sb.rpc('staff_remove', { p_email: b.dataset.rm })); route(); } catch (er) { fail(er); } });
 }
+/* ---------- office fee collection (שכר טרחה) — office only ---------- */
+async function officeFees() {
+  const rows = await q(sb.rpc('fees_board'));
+  const p = S.params, f = p.f || 'all', cur = today().slice(0, 7);
+  const debt = r => +r.balance > 0.005;
+  const list = rows.filter(r => (f === 'debt' ? debt(r) : f === 'plan' ? +r.monthly > 0 : f === 'none' ? !(+r.monthly > 0) : true) && (!p.q || (r.business_name + ' ' + (r.business_id || '')).includes(p.q)));
+  const sum = (a, k) => a.reduce((x, r) => x + +r[k], 0);
+  const monthly = sum(rows.filter(r => r.active), 'monthly'), owed = rows.filter(debt), owedSum = owed.reduce((x, r) => x + +r.balance, 0), got = sum(rows, 'paid_this_month');
+  const fb = (k, n) => `<button class="btn ${f === k ? '' : 'g'} s" data-href="#/office/fees${k === 'all' ? '' : '?f=' + k}">${n}</button>`;
+  view(crumb('גביית שכר טרחה', 'חיובים ותשלומים של הלקוחות למשרד · רק את/ה רואה את המסך הזה', '#/office') +
+    `<div class="k4" style="margin-bottom:18px"><div class="card kpi"><small>שכ"ט חודשי (כל התיקים)</small><b>${money(monthly)}</b><em>${rows.filter(r => +r.monthly > 0).length} תיקים עם שכ"ט</em></div><div class="card kpi"><small>יתרת חוב פתוחה</small><b style="color:${owedSum > 0 ? 'var(--bad)' : 'inherit'}">${money(owedSum)}</b></div><div class="card kpi"><small>לקוחות בחוב</small><b>${owed.length}</b></div><div class="card kpi"><small>נגבה החודש</small><b>${money(got)}</b></div></div>
+    <div class="card noprint" style="margin-bottom:14px"><form id="chf" class="row"><b>חיוב חודשי</b><input type="month" name="m" value="${cur}" style="max-width:170px" required><button class="btn">חיוב שכ"ט לכל התיקים לחודש הזה</button><span class="note">לקוח שכבר חויב בחודש הזה לא יחויב שוב.</span></form></div>
+    <div class="row noprint" style="margin-bottom:12px">${fb('all', 'הכול')}${fb('debt', 'בחוב')}${fb('plan', 'עם שכ"ט')}${fb('none', 'בלי שכ"ט')}<form id="fqf" class="row" style="margin:0"><input name="q" placeholder="חיפוש לקוח" value="${esc(p.q || '')}" style="max-width:200px"><button class="btn g s">חיפוש</button></form><span class="grow"></span><button class="btn g s" id="fcsv">ייצוא לאקסל</button></div>
+    <div class="card" style="padding:6px 10px">${list.length ? `<div class="scroll"><table class="stack"><thead><tr><th>לקוח</th><th class="n">שכ"ט חודשי</th><th class="n">חויב</th><th class="n">שולם</th><th class="n">יתרה</th><th>תשלום אחרון</th><th>חויב עד</th><th></th></tr></thead><tbody>${list.map(r => `<tr><td><b>${esc(r.business_name)}</b>${r.business_id ? ` <span class="note">${esc(r.business_id)}</span>` : ''}${!r.active ? ' <span class="tag mut">מושהה</span>' : ''}</td><td class="n">${+r.monthly > 0 ? money(r.monthly) : '—'}</td><td class="n">${money(r.charged)}</td><td class="n">${money(r.paid)}</td><td class="n">${debt(r) ? `<span class="tag bad">${money(r.balance)}</span>${+r.monthly > 0 ? `<div class="note">כ-${Math.round(r.balance / r.monthly * 10) / 10} חודשים</div>` : ''}` : +r.balance < -0.005 ? `<span class="tag good">זכות ${money(-r.balance)}</span>` : '<span class="tag good">מאוזן</span>'}</td><td>${r.last_payment ? fdate(r.last_payment) : '—'}</td><td>${r.last_charge_period ? esc(r.last_charge_period.split('-').reverse().join('/')) : '—'}</td><td><div class="row"><button class="btn s" data-fpay="${r.client_id}">רישום תשלום</button><button class="btn g s" data-fcard="${r.client_id}">כרטיס</button></div></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">אין לקוחות להצגה.</div>'}</div>
+    <p class="note">שכר הטרחה החודשי נקלט מקובץ הלקוחות שיובא. אפשר לשנות אותו בכרטיס של כל לקוח.</p>`);
+  const byId = id => rows.find(r => r.client_id === id);
+  $('#chf').onsubmit = async e => {
+    e.preventDefault(); const m = new FormData(e.target).get('m');
+    if (!await confirmBox('חיוב חודשי', `ליצור חיוב שכ"ט לחודש ${m.split('-').reverse().join('/')} לכל התיקים עם שכ"ט חודשי?`, 'חיוב')) return;
+    try { const n = await q(sb.rpc('fees_charge_month', { p_period: m })); toast(n ? `נוצרו ${n} חיובים` : 'כל התיקים כבר חויבו לחודש הזה'); route(); } catch (er) { fail(er); }
+  };
+  $('#fqf').onsubmit = e => { e.preventDefault(); const v = new FormData(e.target).get('q'); go('#/office/fees' + (v || f !== 'all' ? '?' + new URLSearchParams({ ...(f !== 'all' ? { f } : {}), ...(v ? { q: v } : {}) }) : '')); };
+  $('#fcsv').onclick = () => csv('גביית-שכט-' + today() + '.csv', [['לקוח', 'מספר עוסק', 'שכ"ט חודשי', 'חויב', 'שולם', 'יתרה', 'תשלום אחרון']].concat(list.map(r => [r.business_name, r.business_id || '', r2(r.monthly), r2(r.charged), r2(r.paid), r2(r.balance), r.last_payment || ''])));
+  document.querySelectorAll('[data-fpay]').forEach(b => b.onclick = () => feePayment(byId(b.dataset.fpay)));
+  document.querySelectorAll('[data-fcard]').forEach(b => b.onclick = () => feeCard(byId(b.dataset.fcard)));
+}
+function feePayment(r, after) {
+  const def = +r.balance > 0 ? r2(r.balance) : (+r.monthly || '');
+  openModal(`<div class="sh"><h2>רישום תשלום · ${esc(r.business_name)}</h2><button class="btn g s" id="fx">סגירה</button></div>
+    <form id="fpf"><div class="fg"><label class="f">סכום ששולם<input name="amount" type="number" step="0.01" min="0.01" required value="${def}"></label><label class="f">תאריך<input name="entry_date" type="date" required value="${today()}"></label><label class="f">אמצעי תשלום<select name="method">${Object.entries(PM).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label><label class="f">הערה<input name="note" placeholder="למשל: מס׳ אסמכתא"></label></div>
+    <p class="note">יתרה לפני התשלום: ${money(r.balance)}</p><div class="row" style="margin-top:14px"><button class="btn">שמירה</button></div></form>`);
+  $('#fx').onclick = closeModal;
+  $('#fpf').onsubmit = async e => {
+    e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
+    try { await q(sb.from('office_fees').insert({ client_id: r.client_id, kind: 'payment', amount: r2(d.amount), entry_date: d.entry_date, method: d.method, note: d.note || null })); toast('התשלום נרשם'); closeModal(); after ? after() : route(); } catch (er) { fail(er); }
+  };
+}
+async function feeCard(r) {
+  try {
+    const ents = await q(sb.from('office_fees').select('*').eq('client_id', r.client_id).order('entry_date').order('created_at'));
+    let bal = 0;
+    const lines = ents.map(x => { bal += (x.kind === 'charge' ? 1 : -1) * +x.amount; return { ...x, bal }; }).reverse();
+    openModal(`<div class="sh"><h2>כרטיס שכ"ט · ${esc(r.business_name)}</h2><button class="btn g s" id="fx">סגירה</button></div>
+      <form id="fplan" class="row" style="margin-bottom:12px"><label class="f" style="margin:0">שכ"ט חודשי<input name="monthly" type="number" step="0.01" min="0" value="${+r.monthly || 0}" style="max-width:140px"></label><label class="switch" style="margin:0"><input type="checkbox" name="active" ${r.active ? 'checked' : ''}> חיוב חודשי פעיל</label><button class="btn g s">שמירת שכ"ט</button></form>
+      <div class="row" style="margin-bottom:12px"><button class="btn s" id="fpay2">רישום תשלום</button><button class="btn o s" id="fchg">חיוב ידני</button><span class="grow"></span><b>יתרה: ${bal > 0.005 ? `<span style="color:var(--bad)">${money(bal)}</span>` : money(bal)}</b></div>
+      <div id="fchgbox"></div>
+      ${lines.length ? `<div class="scroll" style="max-height:50vh"><table class="stack"><thead><tr><th>תאריך</th><th>פעולה</th><th>פרטים</th><th class="n">חובה</th><th class="n">זכות</th><th class="n">יתרה</th><th></th></tr></thead><tbody>${lines.map(x => `<tr><td>${fdate(x.entry_date)}</td><td>${x.kind === 'charge' ? 'חיוב' : 'תשלום'}</td><td>${x.period ? esc(x.period.split('-').reverse().join('/')) + ' ' : ''}${x.method ? esc(PM[x.method] || x.method) + ' ' : ''}${esc(x.note || '')}</td><td class="n">${x.kind === 'charge' ? money(x.amount) : ''}</td><td class="n">${x.kind === 'payment' ? money(x.amount) : ''}</td><td class="n">${money(x.bal)}</td><td><button class="btn r s" data-fdel="${x.id}" aria-label="מחיקה">מחיקה</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">אין עדיין חיובים או תשלומים.</div>'}`, true);
+    const reopen = async () => { const fresh = (await q(sb.rpc('fees_board'))).find(z => z.client_id === r.client_id); feeCard(fresh || r); };
+    $('#fx').onclick = () => { closeModal(); route(); };
+    $('#fplan').onsubmit = async e => { e.preventDefault(); const fd = new FormData(e.target); try { await q(sb.rpc('fees_set_plan', { p_client: r.client_id, p_monthly: r2(fd.get('monthly')), p_active: !!fd.get('active') })); toast('נשמר'); reopen(); } catch (er) { fail(er); } };
+    $('#fpay2').onclick = () => feePayment(r, reopen);
+    $('#fchg').onclick = () => {
+      $('#fchgbox').innerHTML = `<form id="fcf" class="card" style="margin-bottom:12px"><div class="fg"><label class="f">סכום החיוב<input name="amount" type="number" step="0.01" min="0.01" required value="${+r.monthly || ''}"></label><label class="f">תאריך<input name="entry_date" type="date" required value="${today()}"></label><label class="f">פירוט<input name="note" placeholder="למשל: דוח שנתי 2025" required></label></div><div class="row" style="margin-top:10px"><button class="btn s">הוספת חיוב</button></div></form>`;
+      $('#fcf').onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); try { await q(sb.from('office_fees').insert({ client_id: r.client_id, kind: 'charge', amount: r2(d.amount), entry_date: d.entry_date, note: d.note })); toast('החיוב נוסף'); reopen(); } catch (er) { fail(er); } };
+    };
+    document.querySelectorAll('[data-fdel]').forEach(b => b.onclick = async () => { if (!confirm('למחוק את השורה?')) return; try { await q(sb.from('office_fees').delete().eq('id', b.dataset.fdel)); toast('נמחק'); reopen(); } catch (er) { fail(er); } });
+  } catch (er) { fail(er); }
+}
 function csv(name, rows) {
   const s = '﻿' + rows.map(r => r.map(v => { const x = String(v ?? ''); return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; }).join(',')).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([s], { type: 'text/csv;charset=utf-8' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -730,6 +788,7 @@ async function route() {
       if (r[1] === 'new') return await officeNew();
       if (r[1] === 'import') return await officeImport();
       if (r[1] === 'invite') return officeInvite();
+      if (r[1] === 'fees') return await officeFees();
       if (r[1] === 'settings') return await officeSettings();
       return go('#/office');
     }
