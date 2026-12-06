@@ -795,34 +795,115 @@ async function soHistory(r) {
 const loadScript = src => new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('טעינת רכיב התשלום נכשלה')); document.head.appendChild(s); });
 async function pagePay(token) {
   frame(true);
-  const shell = inner => { $('#view').innerHTML = `<div class="auth"><div class="art"><svg width="64" height="50" viewBox="0 0 40 32" aria-hidden="true"><path d="M3 28 L16 8 L22 17 L26 11 L37 28 Z" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg><h1>הוראת קבע<br>בכרטיס אשראי</h1><ul>${['הכרטיס נשמר אצל חברת הסליקה SUMIT בלבד', 'החיוב מתבצע אוטומטית כל חודש ביום שנקבע', 'חשבונית מס/קבלה נשלחת אחרי כל חיוב', 'אפשר לבטל בכל עת מול המשרד'].map((b, i) => `<li><b>${i + 1}</b>${esc(b)}</li>`).join('')}</ul><p style="opacity:.8;margin:0">${esc(CFG.officeName)}</p></div><div class="form"><div class="box">${inner}</div></div></div>`; };
   const p = S.params;
-  if (p.r === 'ok') return shell(`<h2 style="font-size:26px">תודה!</h2><p style="margin-top:10px">${p.m === 'card' ? 'הכרטיס עודכן בהצלחה.' : 'הוראת הקבע נקלטה בהצלחה.'} החיובים יתבצעו אוטומטית, וחשבונית מס/קבלה תישלח אחרי כל חיוב.</p><p class="note">אפשר לסגור את הדף.</p>`);
+  const shell = (inner, once) => { $('#view').innerHTML = `<div class="auth"><div class="art"><svg width="64" height="50" viewBox="0 0 40 32" aria-hidden="true"><path d="M3 28 L16 8 L22 17 L26 11 L37 28 Z" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg><h1>${once ? 'תשלום מאובטח<br>בכרטיס אשראי' : 'הוראת קבע<br>בכרטיס אשראי'}</h1><ul>${(once ? ['התשלום מתבצע דרך חברת הסליקה SUMIT', 'פרטי הכרטיס לא נשמרים במשרד', 'חשבונית מס/קבלה נשלחת מיד אחרי התשלום', 'לשאלות אפשר לפנות למשרד'] : ['הכרטיס נשמר אצל חברת הסליקה SUMIT בלבד', 'החיוב מתבצע אוטומטית כל חודש ביום שנקבע', 'חשבונית מס/קבלה נשלחת אחרי כל חיוב', 'אפשר לבטל בכל עת מול המשרד']).map((b, i) => `<li><b>${i + 1}</b>${esc(b)}</li>`).join('')}</ul><p style="opacity:.8;margin:0">${esc(CFG.officeName)}</p></div><div class="form"><div class="box">${inner}</div></div></div>`; };
+  if (p.r === 'ok') return shell(`<h2 style="font-size:26px">תודה!</h2><p style="margin-top:10px">${p.m === 'paid' ? 'התשלום התקבל בהצלחה. חשבונית מס/קבלה נשלחת אליך.' : p.m === 'card' ? 'הכרטיס עודכן בהצלחה. החיובים יתבצעו אוטומטית, וחשבונית מס/קבלה תישלח אחרי כל חיוב.' : 'הוראת הקבע נקלטה בהצלחה. החיובים יתבצעו אוטומטית, וחשבונית מס/קבלה תישלח אחרי כל חיוב.'}</p><p class="note">אפשר לסגור את הדף.</p>`, p.m === 'paid');
   let info;
   try { const res = await fetch(fnUrl('sumit-enroll') + '?t=' + encodeURIComponent(token || '')); info = await res.json(); if (!res.ok) throw new Error(info.error || 'הקישור לא נמצא'); }
   catch (e) { return shell(`<h2 style="font-size:24px">הקישור לא תקין</h2><p class="note">${esc(e.message)}. כדאי לפנות למשרד.</p>`); }
-  if (['active', 'cancelled', 'finished'].includes(info.status)) return shell(`<h2 style="font-size:24px">${info.status === 'active' ? 'הוראת הקבע כבר פעילה' : 'הוראת הקבע אינה פעילה'}</h2><p class="note">${info.status === 'active' ? 'הכרטיס כבר נקלט' + (info.card_last4 ? ' (' + esc(info.card_last4) + ')' : '') + '. לשינוי כרטיס פנו למשרד.' : 'לפרטים פנו למשרד.'}</p>`);
-  if (!info.ready) return shell(`<h2 style="font-size:24px">הדף עוד לא פעיל</h2><p class="note">המשרד משלים את החיבור לחברת הסליקה. נסו שוב מאוחר יותר.</p>`);
-  const replace = info.status === 'failed';
-  shell(`<h2 style="font-size:24px">${replace ? 'עדכון כרטיס אשראי' : 'הזנת כרטיס להוראת קבע'}</h2>${p.r === 'err' ? `<div class="alert bad" style="margin-top:10px">${esc(p.m || 'הפעולה לא הושלמה')}. אפשר לנסות שוב.</div>` : ''}
-    <div class="card" style="margin:12px 0;padding:12px 14px"><b>${esc(info.business_name)}</b><div class="note">${esc(info.description)}</div><div style="margin-top:6px"><b>${money(info.amount)}</b> כולל מע"מ · ב-${info.charge_day} לכל חודש${info.months ? ` · ${info.months} חיובים` : ' · עד ביטול'}</div><div class="note">${replace ? 'החיוב הבא יתבצע מהכרטיס החדש' : 'החיוב הראשון: ' + fdate(info.start_date)}</div></div>
+  const once = info.kind === 'once';
+  if (once && info.status !== 'open') return shell(`<h2 style="font-size:24px">${info.status === 'paid' ? 'התשלום כבר בוצע' : info.status === 'processing' ? 'התשלום בעיבוד' : 'הקישור אינו פעיל'}</h2><p class="note">${info.status === 'paid' ? 'תודה! חשבונית מס/קבלה נשלחה.' : 'לפרטים פנו למשרד.'}</p>`, true);
+  if (!once && ['active', 'cancelled', 'finished'].includes(info.status)) return shell(`<h2 style="font-size:24px">${info.status === 'active' ? 'הוראת הקבע כבר פעילה' : 'הוראת הקבע אינה פעילה'}</h2><p class="note">${info.status === 'active' ? 'הכרטיס כבר נקלט' + (info.card_last4 ? ' (' + esc(info.card_last4) + ')' : '') + '. לשינוי כרטיס פנו למשרד.' : 'לפרטים פנו למשרד.'}</p>`);
+  if (!info.ready) return shell(`<h2 style="font-size:24px">הדף עוד לא פעיל</h2><p class="note">המשרד משלים את החיבור לחברת הסליקה. נסו שוב מאוחר יותר.</p>`, once);
+  const replace = !once && info.status === 'failed';
+  const title = once ? 'תשלום בכרטיס אשראי' : replace ? 'עדכון כרטיס אשראי' : 'הזנת כרטיס להוראת קבע';
+  const summary = once
+    ? `<div style="margin-top:6px;font-size:22px"><b>${money(info.amount)}</b> <span class="note">כולל מע"מ</span></div>`
+    : `<div style="margin-top:6px"><b>${money(info.amount)}</b> כולל מע"מ · ב-${info.charge_day} לכל חודש${info.months ? ` · ${info.months} חיובים` : ' · עד ביטול'}</div><div class="note">${replace ? 'החיוב הבא יתבצע מהכרטיס החדש' : 'החיוב הראשון: ' + fdate(info.start_date)}</div>`;
+  const pays = once && info.max_payments > 1 ? `<label class="f">מספר תשלומים<select name="payments">${Array.from({ length: info.max_payments }, (_, i) => `<option value="${i + 1}">${i ? i + 1 + ' תשלומים' : 'תשלום אחד'}</option>`).join('')}</select></label>` : '';
+  const consent = once ? `אני מאשר/ת חיוב של ${money(info.amount)} בכרטיס` : `אני מאשר/ת חיוב חודשי של ${money(info.amount)} בכרטיס${info.months ? `, ${info.months} חיובים` : ', עד לביטול'}`;
+  shell(`<h2 style="font-size:24px">${title}</h2>${p.r === 'err' ? `<div class="alert bad" style="margin-top:10px">${esc(p.m || 'הפעולה לא הושלמה')}. אפשר לנסות שוב.</div>` : ''}
+    <div class="card" style="margin:12px 0;padding:12px 14px"><b>${esc(info.business_name)}</b><div class="note">${esc(info.description)}</div>${summary}</div>
     <form data-og="form" method="post" action="${esc(fnUrl('sumit-enroll'))}" id="payf">
       <input type="hidden" name="t" value="${esc(token)}">
       <div class="og-errors alert bad" style="display:none"></div>
       <label class="f">מספר כרטיס<input data-og="cardnumber" maxlength="20" inputmode="numeric" autocomplete="cc-number" required></label>
       <div class="row" style="gap:10px;flex-wrap:nowrap"><label class="f" style="flex:1">חודש<input data-og="expirationmonth" maxlength="2" inputmode="numeric" placeholder="MM" autocomplete="cc-exp-month" required></label><label class="f" style="flex:1">שנה<input data-og="expirationyear" maxlength="4" inputmode="numeric" placeholder="YYYY" autocomplete="cc-exp-year" required></label><label class="f" style="flex:1">CVV<input data-og="cvv" maxlength="4" inputmode="numeric" autocomplete="cc-csc" required></label></div>
       <label class="f">תעודת זהות של בעל הכרטיס<input data-og="citizenid" maxlength="9" inputmode="numeric" required></label>
-      <label class="f">דוא"ל לקבלת חשבוניות<input name="email" type="email" placeholder="לא חובה"></label>
-      <label class="switch" style="margin-top:10px"><input type="checkbox" required> אני מאשר/ת חיוב חודשי של ${money(info.amount)} בכרטיס${info.months ? `, ${info.months} חיובים` : ', עד לביטול'}</label>
-      <button class="btn" style="width:100%;margin-top:16px" id="paybtn">${replace ? 'עדכון כרטיס' : 'אישור הוראת קבע'}</button>
+      ${pays}
+      <label class="f">דוא"ל לקבלת החשבונית<input name="email" type="email" placeholder="לא חובה"></label>
+      <label class="switch" style="margin-top:10px"><input type="checkbox" required> ${consent}</label>
+      <button class="btn" style="width:100%;margin-top:16px" id="paybtn">${once ? 'תשלום ' + money(info.amount) : replace ? 'עדכון כרטיס' : 'אישור הוראת קבע'}</button>
       <p class="note" style="text-align:center">פרטי הכרטיס עוברים ישירות ל-SUMIT בחיבור מוצפן</p>
-    </form>`);
+    </form>`, once);
   try {
     if (!window.jQuery) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js');
     await loadScript('https://app.sumit.co.il/scripts/payments.js');
     window.OfficeGuy.Payments.BindFormSubmit({ CompanyID: info.company_id, APIPublicKey: info.public_key });
-    $('#payf').addEventListener('submit', () => { const b = $('#paybtn'); setTimeout(() => { if (document.querySelector('.og-errors')?.textContent.trim()) { $('.og-errors').style.display = ''; } }, 400); b.textContent = 'שולח...'; }, true);
+    $('#payf').addEventListener('submit', () => { const b = $('#paybtn'); setTimeout(() => { if (document.querySelector('.og-errors')?.textContent.trim()) { $('.og-errors').style.display = ''; b.textContent = 'נסו שוב'; } }, 600); b.textContent = 'שולח...'; }, true);
   } catch (e) { $('#payf').innerHTML = `<div class="alert bad">${esc(e.message)}. נסו לרענן את הדף.</div>`; }
+}
+
+/* ---------- one-time payment links + opening balances — office only ---------- */
+const PLS = { open: ['ממתין לתשלום', 'warn'], processing: ['בעיבוד', 'warn'], paid: ['שולם', 'good'], cancelled: ['בוטל', 'mut'] };
+const linkMsg = (name, amount, link) => `שלום ${name}, לתשלום יתרת שכר הטרחה בסך ${money(amount)} בכרטיס אשראי, בקישור המאובטח: ${link}\nחשבונית מס/קבלה תישלח מיד אחרי התשלום.\n${CFG.officeName}`;
+function payLinkForm(r) {
+  openModal(`<div class="sh"><h2>קישור לתשלום · ${esc(r.business_name)}</h2><button class="btn g s" id="fx">סגירה</button></div>
+    <form id="plf"><div class="fg"><label class="f">סכום לתשלום כולל מע"מ<input name="amount" type="number" step="0.01" min="1" required value="${+r.balance > 0 ? r2(r.balance) : ''}"></label><label class="f">תיאור (יופיע בחשבונית)<input name="description" value="תשלום יתרת שכר טרחה ${new Date().getFullYear()}" required maxlength="100"></label><label class="f">מספר תשלומים מקסימלי<select name="max_payments">${[1, 2, 3, 4, 6, 10, 12].map(n => `<option value="${n}">${n === 1 ? 'תשלום אחד' : 'עד ' + n + ' תשלומים'}</option>`).join('')}</select></label></div>
+    <p class="note">יתרה נוכחית: ${money(r.balance)}. אחרי התשלום SUMIT מפיקה חשבונית מס/קבלה, והתשלום נרשם כאן אוטומטית.</p>
+    <div class="row" style="margin-top:14px"><button class="btn">יצירת קישור</button></div></form>`);
+  $('#fx').onclick = closeModal;
+  $('#plf').onsubmit = async e => {
+    e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
+    try { const [l] = await q(sb.from('office_pay_links').insert({ client_id: r.client_id, amount: r2(d.amount), description: d.description.trim(), max_payments: +d.max_payments }).select()); closeModal(); payLinkShare({ ...l, business_name: r.business_name }); } catch (er) { fail(er); }
+  };
+}
+function payLinkShare(l) {
+  const link = payLink(l.token), msg = linkMsg(l.business_name, l.amount, link);
+  openModal(`<div class="sh"><h2>קישור לתשלום · ${esc(l.business_name)}</h2><button class="btn g s" id="fx">סגירה</button></div>
+    <p><b>${money(l.amount)}</b> · ${esc(l.description)}</p><label class="f">הקישור<input value="${esc(link)}" readonly id="pllnk"></label>
+    <div class="row" style="margin-top:12px"><button class="btn" id="plcp">העתקת קישור</button><a class="btn o" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">שליחה בוואטסאפ</a><a class="btn g" href="mailto:?subject=${encodeURIComponent('תשלום שכר טרחה - ' + CFG.officeName)}&body=${encodeURIComponent(msg)}">שליחה במייל</a></div>`);
+  $('#fx').onclick = () => { closeModal(); route(); };
+  $('#plcp').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('הקישור הועתק'); } catch (e) { $('#pllnk').select(); } };
+}
+async function bulkPayLinks(rows) {
+  const debt = rows.filter(r => +r.balance > 0.005);
+  if (!debt.length) return toast('אין לקוחות עם יתרת חוב', true);
+  const open = await q(sb.from('office_pay_links').select('client_id').eq('status', 'open'));
+  const has = new Set(open.map(x => x.client_id)), todo = debt.filter(r => !has.has(r.client_id));
+  if (!await confirmBox('קישורי תשלום לכל החייבים', `ליצור קישור תשלום לכל ${todo.length} הלקוחות עם יתרת חוב (סה"כ ${money(todo.reduce((a, r) => a + +r.balance, 0))})?${has.size ? ` ${debt.length - todo.length} לקוחות כבר קיבלו קישור פתוח ולא יקבלו נוסף.` : ''}`, 'יצירת קישורים')) return;
+  try {
+    if (todo.length) await q(sb.from('office_pay_links').insert(todo.map(r => ({ client_id: r.client_id, amount: r2(r.balance), description: `תשלום יתרת שכר טרחה ${new Date().getFullYear()}`, max_payments: 3 }))));
+    toast(`נוצרו ${todo.length} קישורים`); go('#/office/paylinks');
+  } catch (er) { fail(er); }
+}
+async function officePayLinks() {
+  const f = S.params.f || 'open';
+  const rows = await q(sb.from('office_pay_links').select('*, clients(business_name,business_id)').order('created_at', { ascending: false }));
+  const list = rows.filter(r => f === 'all' || r.status === f);
+  const sum = (a) => a.reduce((x, r) => x + +r.amount, 0);
+  const fb = (k, n) => `<button class="btn ${f === k ? '' : 'g'} s" data-href="#/office/paylinks${k === 'open' ? '' : '?f=' + k}">${n} (${k === 'all' ? rows.length : rows.filter(r => r.status === k).length})</button>`;
+  view(crumb('קישורי תשלום', 'תשלום חד-פעמי בכרטיס אשראי דרך SUMIT · חשבונית מס/קבלה נשלחת ללקוח אוטומטית', '#/office/fees') +
+    `<div class="k4" style="margin-bottom:18px"><div class="card kpi"><small>ממתינים לתשלום</small><b>${money(sum(rows.filter(r => r.status === 'open')))}</b><em>${rows.filter(r => r.status === 'open').length} קישורים</em></div><div class="card kpi"><small>שולמו</small><b style="color:var(--good)">${money(sum(rows.filter(r => r.status === 'paid')))}</b><em>${rows.filter(r => r.status === 'paid').length} קישורים</em></div></div>
+    <div class="row noprint" style="margin-bottom:12px">${fb('open', 'ממתינים')}${fb('paid', 'שולמו')}${fb('cancelled', 'בוטלו')}${fb('all', 'הכול')}</div>
+    <div class="card" style="padding:6px 10px">${list.length ? `<div class="scroll"><table class="stack"><thead><tr><th>לקוח</th><th>תיאור</th><th class="n">סכום</th><th>סטטוס</th><th>נוצר</th><th>שולם</th><th></th></tr></thead><tbody>${list.map(r => `<tr><td><b>${esc(r.clients?.business_name || '')}</b></td><td>${esc(r.description)}${r.max_payments > 1 ? `<div class="note">עד ${r.max_payments} תשלומים</div>` : ''}</td><td class="n">${money(r.amount)}</td><td><span class="tag ${PLS[r.status][1]}">${PLS[r.status][0]}</span>${r.last_error && r.status === 'open' ? `<div class="note" style="color:var(--bad)">ניסיון אחרון: ${esc(r.last_error)}</div>` : ''}</td><td>${fdate(r.created_at.slice(0, 10))}</td><td>${r.paid_at ? fdate(r.paid_at.slice(0, 10)) + (r.card_last4 ? `<div class="note">כרטיס ${esc(r.card_last4)}</div>` : '') : '—'}${r.document_url ? `<div><a href="${esc(r.document_url)}" target="_blank" rel="noopener">חשבונית</a></div>` : ''}</td><td><div class="row">${r.status === 'open' ? `<a class="btn s" href="https://wa.me/?text=${encodeURIComponent(linkMsg(r.clients?.business_name || '', r.amount, payLink(r.token)))}" target="_blank" rel="noopener">וואטסאפ</a><button class="btn g s" data-plcopy="${r.token}">העתקה</button><button class="btn r s" data-plcancel="${r.id}">ביטול</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">אין קישורים להצגה. יוצרים קישורים במסך "גביית שכר טרחה".</div>'}</div>`);
+  document.querySelectorAll('[data-plcopy]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(payLink(b.dataset.plcopy)); toast('הקישור הועתק'); } catch (e) { toast(payLink(b.dataset.plcopy)); } });
+  document.querySelectorAll('[data-plcancel]').forEach(b => b.onclick = async () => { if (!await confirmBox('ביטול קישור', 'לבטל את הקישור? הלקוח לא יוכל לשלם בו.', 'ביטול הקישור')) return; try { await q(sb.from('office_pay_links').update({ status: 'cancelled' }).eq('id', b.dataset.plcancel).eq('status', 'open')); toast('הקישור בוטל'); route(); } catch (er) { fail(er); } });
+}
+async function officeOpening() {
+  const rows = await q(sb.rpc('fees_board'));
+  const ex = await q(sb.from('office_fees').select('client_id,amount').like('ext_ref', 'opening:%'));
+  const cur = Object.fromEntries(ex.map(x => [x.client_id, +x.amount]));
+  view(crumb('יתרות פתיחה', 'החוב הפתוח של כל לקוח נכון להיום · נשמר כחיוב "יתרת פתיחה"', '#/office/fees') +
+    `<div class="card noprint" style="margin-bottom:14px"><b>הדבקה מאקסל</b><p class="note">מעתיקים מאקסל שתי עמודות: מספר עוסק (או שם הלקוח) וסכום, ומדביקים כאן.</p><textarea id="opaste" rows="4" style="width:100%" placeholder="313524183&#9;1200"></textarea><div class="row" style="margin-top:8px"><button class="btn g s" id="opapply">מילוי מהטקסט</button><span id="opmsg" class="note"></span></div></div>
+    <div class="card" style="padding:6px 10px"><div class="scroll"><table class="stack"><thead><tr><th>לקוח</th><th>מספר עוסק</th><th class="n">שכ"ט חודשי</th><th class="n">יתרת פתיחה</th></tr></thead><tbody>${rows.map(r => `<tr><td><b>${esc(r.business_name)}</b></td><td>${esc(r.business_id || '')}</td><td class="n">${+r.monthly ? money(r.monthly) : '—'}</td><td class="n"><input type="number" step="0.01" min="0" data-op="${r.client_id}" value="${cur[r.client_id] || ''}" style="max-width:130px;text-align:left"></td></tr>`).join('')}</tbody></table></div></div>
+    <div class="row" style="margin-top:14px"><button class="btn" id="opsave">שמירת יתרות</button><span class="note">שמירה חוזרת מחליפה את יתרת הפתיחה הקודמת, ולא מוסיפה עליה.</span></div>`);
+  $('#opapply').onclick = () => {
+    const norm = v => String(v || '').replace(/\s+/g, ' ').trim();
+    let ok = 0, miss = [];
+    $('#opaste').value.split(/\r?\n/).map(l => l.includes('\t') ? l.split('\t') : l.split(/[;,]/)).forEach(parts => {
+      if (parts.length < 2) return; const key = norm(parts[0]), amt = parseFloat(String(parts[parts.length - 1]).replace(/[^\d.\-]/g, ''));
+      if (!key || isNaN(amt)) return;
+      const r = rows.find(x => (x.business_id && x.business_id.replace(/^0+/, '') === key.replace(/^0+/, '')) || norm(x.business_name) === key);
+      if (!r) { miss.push(key); return; }
+      const inp = document.querySelector(`[data-op="${r.client_id}"]`); if (inp) { inp.value = amt; ok++; }
+    });
+    $('#opmsg').textContent = `מולאו ${ok} לקוחות${miss.length ? ' · לא נמצאו: ' + miss.slice(0, 8).join(', ') + (miss.length > 8 ? '…' : '') : ''}`;
+  };
+  $('#opsave').onclick = async () => {
+    const data = [...document.querySelectorAll('[data-op]')].map(i => ({ client_id: i.dataset.op, amount: +i.value || 0 })).filter(x => x.amount > 0 || cur[x.client_id]);
+    try { const n = await q(sb.rpc('fees_set_opening', { p_rows: data })); toast(`נשמרו יתרות ל-${n} לקוחות`); go('#/office/fees?f=debt'); } catch (er) { fail(er); }
+  };
 }
 /* ---------- office fee collection (שכר טרחה) — office only ---------- */
 async function officeFees() {
@@ -836,8 +917,8 @@ async function officeFees() {
   view(crumb('גביית שכר טרחה', 'חיובים ותשלומים של הלקוחות למשרד · רק את/ה רואה את המסך הזה', '#/office') +
     `<div class="k4" style="margin-bottom:18px"><div class="card kpi"><small>שכ"ט חודשי (כל התיקים)</small><b>${money(monthly)}</b><em>${rows.filter(r => +r.monthly > 0).length} תיקים עם שכ"ט</em></div><div class="card kpi"><small>יתרת חוב פתוחה</small><b style="color:${owedSum > 0 ? 'var(--bad)' : 'inherit'}">${money(owedSum)}</b></div><div class="card kpi"><small>לקוחות בחוב</small><b>${owed.length}</b></div><div class="card kpi"><small>נגבה החודש</small><b>${money(got)}</b></div></div>
     <div class="card noprint" style="margin-bottom:14px"><form id="chf" class="row"><b>חיוב חודשי</b><input type="month" name="m" value="${cur}" style="max-width:170px" required><button class="btn">חיוב שכ"ט לכל התיקים לחודש הזה</button><span class="note">לקוח שכבר חויב בחודש הזה לא יחויב שוב.</span></form></div>
-    <div class="row noprint" style="margin-bottom:12px">${fb('all', 'הכול')}${fb('debt', 'בחוב')}${fb('plan', 'עם שכ"ט')}${fb('none', 'בלי שכ"ט')}<form id="fqf" class="row" style="margin:0"><input name="q" placeholder="חיפוש לקוח" value="${esc(p.q || '')}" style="max-width:200px"><button class="btn g s">חיפוש</button></form><span class="grow"></span><button class="btn o s" data-href="#/office/standing">הוראות קבע</button><button class="btn g s" id="fcsv">ייצוא לאקסל</button></div>
-    <div class="card" style="padding:6px 10px">${list.length ? `<div class="scroll"><table class="stack"><thead><tr><th>לקוח</th><th class="n">שכ"ט חודשי</th><th class="n">חויב</th><th class="n">שולם</th><th class="n">יתרה</th><th>תשלום אחרון</th><th>חויב עד</th><th></th></tr></thead><tbody>${list.map(r => `<tr><td><b>${esc(r.business_name)}</b>${r.business_id ? ` <span class="note">${esc(r.business_id)}</span>` : ''}${!r.active ? ' <span class="tag mut">מושהה</span>' : ''}</td><td class="n">${+r.monthly > 0 ? money(r.monthly) : '—'}</td><td class="n">${money(r.charged)}</td><td class="n">${money(r.paid)}</td><td class="n">${debt(r) ? `<span class="tag bad">${money(r.balance)}</span>${+r.monthly > 0 ? `<div class="note">כ-${Math.round(r.balance / r.monthly * 10) / 10} חודשים</div>` : ''}` : +r.balance < -0.005 ? `<span class="tag good">זכות ${money(-r.balance)}</span>` : '<span class="tag good">מאוזן</span>'}</td><td>${r.last_payment ? fdate(r.last_payment) : '—'}</td><td>${r.last_charge_period ? esc(r.last_charge_period.split('-').reverse().join('/')) : '—'}</td><td><div class="row"><button class="btn s" data-fpay="${r.client_id}">רישום תשלום</button><button class="btn g s" data-fcard="${r.client_id}">כרטיס</button></div></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">אין לקוחות להצגה.</div>'}</div>
+    <div class="row noprint" style="margin-bottom:12px">${fb('all', 'הכול')}${fb('debt', 'בחוב')}${fb('plan', 'עם שכ"ט')}${fb('none', 'בלי שכ"ט')}<form id="fqf" class="row" style="margin:0"><input name="q" placeholder="חיפוש לקוח" value="${esc(p.q || '')}" style="max-width:200px"><button class="btn g s">חיפוש</button></form><span class="grow"></span><button class="btn s" id="fbulk">קישורי תשלום לכל החייבים</button><button class="btn o s" data-href="#/office/paylinks">קישורי תשלום</button><button class="btn o s" data-href="#/office/standing">הוראות קבע</button><button class="btn g s" data-href="#/office/opening">יתרות פתיחה</button><button class="btn g s" id="fcsv">ייצוא לאקסל</button></div>
+    <div class="card" style="padding:6px 10px">${list.length ? `<div class="scroll"><table class="stack"><thead><tr><th>לקוח</th><th class="n">שכ"ט חודשי</th><th class="n">חויב</th><th class="n">שולם</th><th class="n">יתרה</th><th>תשלום אחרון</th><th>חויב עד</th><th></th></tr></thead><tbody>${list.map(r => `<tr><td><b>${esc(r.business_name)}</b>${r.business_id ? ` <span class="note">${esc(r.business_id)}</span>` : ''}${!r.active ? ' <span class="tag mut">מושהה</span>' : ''}</td><td class="n">${+r.monthly > 0 ? money(r.monthly) : '—'}</td><td class="n">${money(r.charged)}</td><td class="n">${money(r.paid)}</td><td class="n">${debt(r) ? `<span class="tag bad">${money(r.balance)}</span>${+r.monthly > 0 ? `<div class="note">כ-${Math.round(r.balance / r.monthly * 10) / 10} חודשים</div>` : ''}` : +r.balance < -0.005 ? `<span class="tag good">זכות ${money(-r.balance)}</span>` : '<span class="tag good">מאוזן</span>'}</td><td>${r.last_payment ? fdate(r.last_payment) : '—'}</td><td>${r.last_charge_period ? esc(r.last_charge_period.split('-').reverse().join('/')) : '—'}</td><td><div class="row">${debt(r) ? `<button class="btn o s" data-flink="${r.client_id}">קישור לתשלום</button>` : ''}<button class="btn s" data-fpay="${r.client_id}">רישום תשלום</button><button class="btn g s" data-fcard="${r.client_id}">כרטיס</button></div></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">אין לקוחות להצגה.</div>'}</div>
     <p class="note">שכר הטרחה החודשי נקלט מקובץ הלקוחות שיובא. אפשר לשנות אותו בכרטיס של כל לקוח.</p>`);
   const byId = id => rows.find(r => r.client_id === id);
   $('#chf').onsubmit = async e => {
@@ -848,6 +929,8 @@ async function officeFees() {
   $('#fqf').onsubmit = e => { e.preventDefault(); const v = new FormData(e.target).get('q'); go('#/office/fees' + (v || f !== 'all' ? '?' + new URLSearchParams({ ...(f !== 'all' ? { f } : {}), ...(v ? { q: v } : {}) }) : '')); };
   $('#fcsv').onclick = () => csv('גביית-שכט-' + today() + '.csv', [['לקוח', 'מספר עוסק', 'שכ"ט חודשי', 'חויב', 'שולם', 'יתרה', 'תשלום אחרון']].concat(list.map(r => [r.business_name, r.business_id || '', r2(r.monthly), r2(r.charged), r2(r.paid), r2(r.balance), r.last_payment || ''])));
   document.querySelectorAll('[data-fpay]').forEach(b => b.onclick = () => feePayment(byId(b.dataset.fpay)));
+  document.querySelectorAll('[data-flink]').forEach(b => b.onclick = () => payLinkForm(byId(b.dataset.flink)));
+  $('#fbulk').onclick = () => bulkPayLinks(rows);
   document.querySelectorAll('[data-fcard]').forEach(b => b.onclick = () => feeCard(byId(b.dataset.fcard)));
 }
 function feePayment(r, after) {
@@ -918,6 +1001,8 @@ async function route() {
       if (r[1] === 'invite') return officeInvite();
       if (r[1] === 'fees') return await officeFees();
       if (r[1] === 'standing') return await officeStanding();
+      if (r[1] === 'paylinks') return await officePayLinks();
+      if (r[1] === 'opening') return await officeOpening();
       if (r[1] === 'settings') return await officeSettings();
       return go('#/office');
     }
