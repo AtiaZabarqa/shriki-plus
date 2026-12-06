@@ -804,7 +804,7 @@ async function pagePay(token) {
   if (['active', 'cancelled', 'finished'].includes(info.status)) return shell(`<h2 style="font-size:24px">${info.status === 'active' ? 'הוראת הקבע כבר פעילה' : 'הוראת הקבע אינה פעילה'}</h2><p class="note">${info.status === 'active' ? 'הכרטיס כבר נקלט' + (info.card_last4 ? ' (' + esc(info.card_last4) + ')' : '') + '. לשינוי כרטיס פנו למשרד.' : 'לפרטים פנו למשרד.'}</p>`);
   if (!info.ready) return shell(`<h2 style="font-size:24px">הדף עוד לא פעיל</h2><p class="note">המשרד משלים את החיבור לחברת הסליקה. נסו שוב מאוחר יותר.</p>`);
   const replace = info.status === 'failed';
-  shell(`<h2 style="font-size:24px">${replace ? 'עדכון כרטיס אשראי' : 'הזנת כרטיס להוראת קבע'}</h2>
+  shell(`<h2 style="font-size:24px">${replace ? 'עדכון כרטיס אשראי' : 'הזנת כרטיס להוראת קבע'}</h2>${p.r === 'err' ? `<div class="alert bad" style="margin-top:10px">${esc(p.m || 'הפעולה לא הושלמה')}. אפשר לנסות שוב.</div>` : ''}
     <div class="card" style="margin:12px 0;padding:12px 14px"><b>${esc(info.business_name)}</b><div class="note">${esc(info.description)}</div><div style="margin-top:6px"><b>${money(info.amount)}</b> כולל מע"מ · ב-${info.charge_day} לכל חודש${info.months ? ` · ${info.months} חיובים` : ' · עד ביטול'}</div><div class="note">${replace ? 'החיוב הבא יתבצע מהכרטיס החדש' : 'החיוב הראשון: ' + fdate(info.start_date)}</div></div>
     <form data-og="form" method="post" action="${esc(fnUrl('sumit-enroll'))}" id="payf">
       <input type="hidden" name="t" value="${esc(token)}">
