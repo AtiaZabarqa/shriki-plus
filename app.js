@@ -24,6 +24,8 @@ const fail = e => { console.error(e); toast((e && (e.message || e.error_descript
 async function q(p) { const { data, error } = await p; if (error) throw error; return data; }
 
 /* ---------- domain ---------- */
+const CST = { active: ['פעיל', 'good'], paused: ['מוקפא', 'warn'], closed: ['ארכיון', 'mut'] };
+const cstTag = st => { const [l, c] = CST[st || 'active'] || CST.active; return `<span class="tag ${c}">${l}</span>`; };
 const ENT = { patur: 'עוסק פטור', murshe: 'עוסק מורשה', company: 'חברה בע"מ', partnership: 'שותפות', amuta: 'עמותה (מלכ"ר)' };
 const DT = { invoice_receipt: 'חשבונית מס/קבלה', invoice: 'חשבונית מס', receipt: 'קבלה', payment_request: 'חשבון עסקה', credit: 'חשבונית זיכוי', quote: 'הצעת מחיר', donation: 'קבלה על תרומה' };
 const PM = { transfer: 'העברה בנקאית', cash: 'מזומן', check: "צ'ק", credit: 'כרטיס אשראי', bit: 'ביט / פייבוקס', other: 'אחר' };
@@ -490,7 +492,7 @@ async function settingsForm(cid, s, asOffice, back) {
    ===================================================================== */
 async function officeHome() {
   const y = new Date().getFullYear();
-  const rows = await q(sb.rpc('acc_office_overview', { p_year: y }));
+  const rows = (await q(sb.rpc('acc_office_overview', { p_year: y }))).filter(r => (r.client_status || 'active') === 'active');
   const soon = addDays(today(), 14);
   const due = await q(sb.rpc('acc_filings_board', { p_from: '2000-01-01', p_to: soon, p_kind: null }));
   const open = due.filter(f => ['open', 'prepared'].includes(f.status));
@@ -507,22 +509,39 @@ async function officeHome() {
 }
 async function officeFiles() {
   const rows = await q(sb.rpc('acc_office_overview', { p_year: new Date().getFullYear() }));
-  const p = S.params, list = rows.filter(r => !p.q || (r.business_name + ' ' + (r.contact_name || '')).includes(p.q));
+  const p = S.params, st = CST[p.st] ? p.st : 'active', stOf = r => r.client_status || 'active';
+  const list = rows.filter(r => stOf(r) === st && (!p.q || (r.business_name + ' ' + (r.contact_name || '')).includes(p.q)));
+  const stTabs = `<div class="tabs noprint">${Object.entries(CST).map(([k, [l]]) => `<button data-href="#/office/files?st=${k}${p.q ? '&q=' + encodeURIComponent(p.q) : ''}" aria-selected="${st === k}">${l === 'פעיל' ? 'פעילים' : l === 'מוקפא' ? 'מוקפאים' : l} (${rows.filter(r => stOf(r) === k).length})</button>`).join('')}</div>`;
   const neu = rows.filter(r => r.new_connection);
   view(crumb('הנהלת חשבונות · תיקי לקוחות', 'לחיצה על תיק פותחת את כל המודולים שלו', '#/office') +
-    `<form class="row" id="ff" style="margin-bottom:14px"><input name="q" placeholder="שם התיק" value="${esc(p.q || '')}" style="max-width:300px"><button class="btn g">חיפוש</button><span class="grow"></span><button type="button" class="btn" data-href="#/office/import">יבוא תיקים</button><button type="button" class="btn o" data-href="#/office/new">יצירת תיק</button></form>` +
+    `<form class="row" id="ff" style="margin-bottom:14px"><input name="q" placeholder="שם התיק" value="${esc(p.q || '')}" style="max-width:300px"><button class="btn g">חיפוש</button><span class="grow"></span><button type="button" class="btn" data-href="#/office/import">יבוא תיקים</button><button type="button" class="btn o" data-href="#/office/new">יצירת תיק</button></form>` + stTabs +
     (neu.length ? `<div class="card" style="margin-bottom:14px;border-color:#7c3aed66"><h3>בקשות חיבור חדשות <span class="tag vi">${neu.length}</span></h3><p class="note" style="margin-top:4px">עסקים שנרשמו להפקת חשבוניות ואישרו לך גישה</p><table class="stack" style="margin-top:8px"><thead><tr><th>עסק</th><th>סוג</th><th>איש קשר</th><th></th></tr></thead><tbody>${neu.map(r => `<tr><td><b>${esc(r.business_name)}</b></td><td>${esc(ENT[r.entity_type])}</td><td>${esc(r.contact_name)}</td><td><div class="row"><button class="btn s" data-accept="${r.client_id}">קבלה לתיק</button><button class="btn g s" data-href="#/office/file/${r.client_id}">צפייה</button></div></td></tr>`).join('')}</tbody></table></div>` : '') +
-    `<div class="card" style="padding:6px 10px">${list.length ? `<div class="scroll"><table class="stack"><thead><tr><th>שם התיק</th><th>סוג</th><th>הנה"ח</th><th>פורטל</th><th class="n">הכנסות השנה</th><th>לבדיקה</th><th>הקצאה</th><th>דיווח הבא</th></tr></thead><tbody>${list.map(r => `<tr class="click" data-href="#/office/file/${r.client_id}"><td><b>${esc(r.business_name)}</b>${r.self_signup ? ' <span class="tag vi">נרשם בעצמו</span>' : ''}</td><td>${esc(ENT[r.entity_type])}</td><td>${r.bookkeeping === 'double' ? 'כפולה' : 'חד-צידית'}</td><td>${r.has_login ? '<span class="tag good">מחובר</span>' : '<span class="tag mut">לא מחובר</span>'}</td><td class="n">${money(r.revenue_ytd)}</td><td>${+r.pending_expenses ? `<span class="tag warn">${r.pending_expenses}</span>` : '—'}</td><td>${+r.missing_allocation ? `<span class="tag bad">חסר ${r.missing_allocation}</span>` : '—'}</td><td>${r.next_due ? `<span class="tag ${+r.overdue_filings ? 'bad' : ''}">${fdate(r.next_due)}</span>` : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">עדיין אין תיקים. אפשר ליצור תיק, לייבא מאקסל, או לשלוח ללקוחות קישור הרשמה.</div>'}</div>`);
-  $('#ff').onsubmit = e => { e.preventDefault(); const v = new FormData(e.target).get('q'); go('#/office/files' + (v ? '?q=' + encodeURIComponent(v) : '')); };
+    `<div class="card" style="padding:6px 10px">${list.length ? `<div class="scroll"><table class="stack"><thead><tr><th>שם התיק</th><th>סוג</th><th>הנה"ח</th><th>פורטל</th><th class="n">הכנסות השנה</th><th>לבדיקה</th><th>הקצאה</th><th>דיווח הבא</th></tr></thead><tbody>${list.map(r => `<tr class="click" data-href="#/office/file/${r.client_id}"><td><b>${esc(r.business_name)}</b>${r.self_signup ? ' <span class="tag vi">נרשם בעצמו</span>' : ''}${stOf(r) !== 'active' ? ' ' + cstTag(stOf(r)) : ''}</td><td>${esc(ENT[r.entity_type])}</td><td>${r.bookkeeping === 'double' ? 'כפולה' : 'חד-צידית'}</td><td>${r.has_login ? '<span class="tag good">מחובר</span>' : '<span class="tag mut">לא מחובר</span>'}</td><td class="n">${money(r.revenue_ytd)}</td><td>${+r.pending_expenses ? `<span class="tag warn">${r.pending_expenses}</span>` : '—'}</td><td>${+r.missing_allocation ? `<span class="tag bad">חסר ${r.missing_allocation}</span>` : '—'}</td><td>${r.next_due ? `<span class="tag ${+r.overdue_filings ? 'bad' : ''}">${fdate(r.next_due)}</span>` : '—'}</td></tr>`).join('')}</tbody></table></div>` : (st === 'active' ? '<div class="empty">עדיין אין תיקים. אפשר ליצור תיק, לייבא מאקסל, או לשלוח ללקוחות קישור הרשמה.</div>' : `<div class="empty">אין תיקים ${st === 'paused' ? 'מוקפאים' : 'בארכיון'}.</div>`)}</div>`);
+  $('#ff').onsubmit = e => { e.preventDefault(); const v = new FormData(e.target).get('q'); go('#/office/files' + '?st=' + st + (v ? '&q=' + encodeURIComponent(v) : '')); };
   document.querySelectorAll('[data-accept]').forEach(b => b.onclick = async e => { e.stopPropagation(); try { await q(sb.rpc('acc_accept_connection', { p_client: b.dataset.accept })); toast('התיק נקלט במשרד'); route(); } catch (er) { fail(er); } });
 }
+async function setClientStatus(c, st) {
+  const name = c.business_name || c.full_name;
+  const msg = st === 'paused' ? `להקפיא את התיק של ${name}? התיק לא יופיע ברשימת הפעילים, לא ייווצרו לו דיווחים חדשים ולא יחויב בשכר טרחה עד שיוחזר לפעיל.`
+    : st === 'closed' ? `להעביר את התיק של ${name} לארכיון? התיק לא יופיע ברשימת הפעילים, לא ייווצרו לו דיווחים חדשים ולא יחויב בשכר טרחה. כל הנתונים נשמרים ואפשר להחזיר אותו לפעיל בכל עת.`
+    : `להחזיר את התיק של ${name} לפעיל? החיובים והדיווחים יחזרו לפעול.`;
+  if (!await confirmBox(st === 'active' ? 'החזרה לפעיל' : st === 'paused' ? 'הקפאת תיק' : 'העברה לארכיון', msg)) return;
+  try {
+    await q(sb.from('clients').update({ status: st }).eq('id', c.id));
+    await q(sb.from('billing_clients').update({ status: st === 'active' ? 'active' : 'paused' }).eq('client_id', c.id).in('status', ['active', 'paused']));
+    toast(st === 'active' ? 'התיק הוחזר לפעיל' : st === 'paused' ? 'התיק הוקפא' : 'התיק הועבר לארכיון'); route();
+  } catch (er) { fail(er); }
+}
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-cst]'); if (b && S.fileClient) { e.stopPropagation(); setClientStatus(S.fileClient, b.dataset.cst); } });
 const FILE_TABS = [['home', 'מודולים'], ['docs', 'הכנסות ומסמכים'], ['expenses', 'הוצאות'], ['ledger', 'יומן'], ['tb', 'מאזן בוחן'], ['pl', 'רווח והפסד'], ['vat', 'מע"מ ומקדמות'], ['payroll', 'שכר וניכויים'], ['filings', 'דיווחים'], ['tax', 'פרטי מס']];
 async function officeFile(cid, tab) {
   const [c, s] = await Promise.all([loadClient(cid), loadSettings(cid)]);
   if (!c || !s) return view(crumb('התיק לא נמצא או שהלקוח לא אישר גישה', '', '#/office/files'));
   const base = `#/office/file/${cid}`, y = +(S.params.year || new Date().getFullYear());
   const head = crumb(s.legal_name || c.business_name, `${esc(ENT[s.entity_type])} · ${esc(s.tax_id || '')} · ${s.bookkeeping === 'double' ? 'הנהלה כפולה' : 'חד-צידית'} · ${c.user_id ? 'מחובר לפורטל' : 'לא מחובר לפורטל'}`, tab === 'home' ? '#/office/files' : base) +
+    `<div class="row noprint" style="margin-bottom:12px;align-items:center;gap:8px"><span>סטטוס התיק:</span>${cstTag(c.status)}<span class="grow"></span>${Object.entries(CST).filter(([k]) => k !== (c.status || 'active')).map(([k]) => `<button class="btn ${k === 'active' ? '' : 'g'} s" data-cst="${k}">${k === 'active' ? 'החזרה לפעיל' : k === 'paused' ? 'הקפאת תיק' : 'העברה לארכיון'}</button>`).join('')}</div>` +
     `<div class="tabs noprint">${FILE_TABS.map(([k, n]) => `<button data-href="${base}/${k}" aria-selected="${tab === k}">${n}</button>`).join('')}</div>`;
+  S.fileClient = c;
   if (tab === 'home') {
     const [pend, docs] = await Promise.all([loadExpenses(cid, 'pending'), loadDocs(cid, y)]);
     const miss = docs.filter(d => needAlloc(d, s)).length;
