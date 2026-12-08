@@ -619,7 +619,8 @@ async function newRequest(ctx, presetId) {
   openModal(`<div class="sh"><h2>בקשת חתימה חדשה</h2><button class="btn g s" id="fx">סגירה</button></div>
     <div class="sg-types" id="sgT">${[['fee', 'הסכם התקשרות', 'שכר טרחה'], ['rep', 'ייפוי כוח', 'ייצוג'], ['annual', 'דוח שנתי', 'הצהרה ואישור'], ['release', 'שחרור', 'סיום התקשרות'], ['handover', 'מסירת תיק', 'למייצג החדש']].map(([k, a, b]) => `<button type="button" data-t="${k}" aria-pressed="${k === t}">${a}<small>${b}</small></button>`).join('')}</div>
     <form id="sgf">
-      <label class="f">לקוח<input name="client" list="sgcl" required placeholder="חיפוש לפי שם או מספר עוסק" value="${pre ? esc(label(pre)) : ''}"><datalist id="sgcl">${cl.map(c => `<option value="${esc(label(c))}"></option>`).join('')}</datalist></label>
+      <label class="f">חיפוש לקוח<input id="sgq" type="search" placeholder="הקלידו שם או מספר עוסק" autocomplete="off"></label>
+      <label class="f">לקוח<select name="client" id="sgcl" required></select></label>
       <div data-for="fee"><div class="fg">
         <label class="f">סוג העסק<select name="biz">${['עוסק פטור', 'עוסק מורשה', 'חברה', 'עמותה', 'שכיר / אחר'].map(x => `<option ${x === 'עוסק מורשה' ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
         <label class="f">סוג השירות / החבילה<input name="svc" placeholder="לדוגמה: חבילת עוסק מורשה מלאה"></label>
@@ -648,12 +649,19 @@ async function newRequest(ctx, presetId) {
       <div class="row" style="margin-top:14px"><button class="btn">יצירת קישור לחתימה</button><span class="note">פרטי הלקוח (שם, מספר עוסק, טלפון, מייל וכתובת) נלקחים מהתיק.</span></div>
     </form>`, true);
   $('fx').onclick = closeModal;
+  const fillClients = () => {
+    const v = $('sgq').value.trim(), cur = $('sgcl').value || (pre ? pre.id : '');
+    const hits = cl.filter(c => !v || label(c).includes(v) || (c.full_name || '').includes(v));
+    $('sgcl').innerHTML = `<option value="">${hits.length ? `בחרו לקוח (${hits.length})` : 'לא נמצאו לקוחות'}</option>` + hits.map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${esc(label(c))}</option>`).join('');
+    if (v && hits.length === 1) $('sgcl').value = hits[0].id;
+  };
+  $('sgq').oninput = fillClients; fillClients();
   const sync = () => { document.querySelectorAll('#sgT [data-t]').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === t)); document.querySelectorAll('#sgf [data-for]').forEach(d => d.hidden = d.dataset.for !== t); };
   document.querySelectorAll('#sgT [data-t]').forEach(b => b.onclick = () => { t = b.dataset.t; sync(); });
   $('sgf').onsubmit = async e => {
     e.preventDefault();
     const fd = new FormData(e.target), g = k => String(fd.get(k) || '').trim();
-    const c = cl.find(x => label(x) === g('client'));
+    const c = cl.find(x => x.id === g('client'));
     if (!c) return X.toast('יש לבחור לקוח מהרשימה', true);
     const p = { note: g('note') };
     if (t === 'fee') Object.assign(p, { biz: g('biz'), svc: g('svc'), feeMonthly: g('feeMonthly'), feeAnnual: g('feeAnnual'), services: fd.getAll('svcs').join(',') });
