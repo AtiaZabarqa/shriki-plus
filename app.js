@@ -46,7 +46,8 @@ const I = {
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M4.2 6.5l2.6 1.5M17.2 16l2.6 1.5M4.2 17.5 6.8 16M17.2 8l2.6-1.5"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.6-5.5 6.5-5.5s5.5 2 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M21.5 20c-.6-2.4-2-4-3.8-4.8"/>',
   out: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11"/>',
-  up: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>'
+  up: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
+  sign: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6"/><path d="M8 17c1.5-2 2.5-2 3 0s1.5 2 3-1 2 0 2 1"/>'
 };
 const ic = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
 const ART = {
@@ -81,12 +82,12 @@ function frame(solo) {
   $('#app').classList.toggle('solo', !!solo);
   if (solo) return;
   const r = S.route, a = isAdmin();
-  const items = a ? [['#/office', 'grid', 'לוח בקרה'], ['#/office/files', 'book', 'תיקי לקוחות'], ['#/office/review', 'bolt', 'קליטת חומרים'], ['#/office/filings', 'chart', 'דיווחים'], ['#/office/fees', 'users', 'גביית שכ"ט'], ['https://reports.atia-shriki.com', 'doc', 'דוחות שנתיים'], ['#/office/settings', 'gear', 'הגדרות']]
+  const items = a ? [['#/office', 'grid', 'לוח בקרה'], ['#/office/files', 'book', 'תיקי לקוחות'], ['#/office/review', 'bolt', 'קליטת חומרים'], ['#/office/filings', 'chart', 'דיווחים'], ['#/office/fees', 'users', 'גביית שכ"ט'], ['#/office/sign', 'sign', 'חתימות'], ['https://reports.atia-shriki.com', 'doc', 'דוחות שנתיים'], ['#/office/settings', 'gear', 'הגדרות']]
     : [['#/biz', 'grid', 'העסק שלי'], ['#/biz/new', 'doc', 'מסמך חדש'], ['#/biz/expenses', 'bolt', 'הוצאות'], ['#/biz/office', 'link', 'המשרד שלי'], ['#/biz/settings', 'gear', 'הגדרות']];
   const cur = location.hash.split('?')[0] || (a ? '#/office' : '#/biz');
   const isCur = h => cur === h || (h !== '#/office' && h !== '#/biz' && cur.startsWith(h));
   $('#rail').innerHTML = `<div class="logo">${LOGO}</div>` + items.map(([h, i, n]) => `<button data-href="${h}" ${isCur(h) ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`).join('') + `<div class="sp"></div><button data-act="logout">${ic('out')}יציאה</button>`;
-  const pills = a ? [['#/office', 'לוח בקרה'], ['#/office/files', 'הנהלת חשבונות'], ['#/office/filings', 'מעקב ביצוע'], ['#/office/fees', 'גביית שכ"ט'], ['#/office/import', 'יבוא תיקים'], ['#/office/settings', 'הגדרות']]
+  const pills = a ? [['#/office', 'לוח בקרה'], ['#/office/files', 'הנהלת חשבונות'], ['#/office/filings', 'מעקב ביצוע'], ['#/office/fees', 'גביית שכ"ט'], ['#/office/sign', 'מסמכים לחתימה'], ['#/office/import', 'יבוא תיקים'], ['#/office/settings', 'הגדרות']]
     : [['#/biz', 'העסק שלי'], ['#/biz/docs', 'מסמכים'], ['#/biz/customers', 'לקוחות'], ['#/biz/expenses', 'הוצאות'], ['#/biz/office', 'המשרד שלי']];
   $('#top').innerHTML = pills.map(([h, n]) => `<button class="pill" data-href="${h}" ${isCur(h) ? 'aria-current="page"' : ''}>${n}</button>`).join('') + `<div class="sp"></div><span class="who">${esc(S.profile?.full_name || S.profile?.email || '')}${a ? ' · משרד' : ''}</span>`;
 }
@@ -539,7 +540,7 @@ async function officeFile(cid, tab) {
   if (!c || !s) return view(crumb('התיק לא נמצא או שהלקוח לא אישר גישה', '', '#/office/files'));
   const base = `#/office/file/${cid}`, y = +(S.params.year || new Date().getFullYear());
   const head = crumb(s.legal_name || c.business_name, `${esc(ENT[s.entity_type])} · ${esc(s.tax_id || '')} · ${s.bookkeeping === 'double' ? 'הנהלה כפולה' : 'חד-צידית'} · ${c.user_id ? 'מחובר לפורטל' : 'לא מחובר לפורטל'}`, tab === 'home' ? '#/office/files' : base) +
-    `<div class="row noprint" style="margin-bottom:12px;align-items:center;gap:8px"><span>סטטוס התיק:</span>${cstTag(c.status)}<span class="grow"></span>${Object.entries(CST).filter(([k]) => k !== (c.status || 'active')).map(([k]) => `<button class="btn ${k === 'active' ? '' : 'g'} s" data-cst="${k}">${k === 'active' ? 'החזרה לפעיל' : k === 'paused' ? 'הקפאת תיק' : 'העברה לארכיון'}</button>`).join('')}</div>` +
+    `<div class="row noprint" style="margin-bottom:12px;align-items:center;gap:8px"><span>סטטוס התיק:</span>${cstTag(c.status)}<span class="grow"></span><button class="btn o s" data-href="#/office/sign?new=${cid}">שליחת מסמך לחתימה</button>${Object.entries(CST).filter(([k]) => k !== (c.status || 'active')).map(([k]) => `<button class="btn ${k === 'active' ? '' : 'g'} s" data-cst="${k}">${k === 'active' ? 'החזרה לפעיל' : k === 'paused' ? 'הקפאת תיק' : 'העברה לארכיון'}</button>`).join('')}</div>` +
     `<div class="tabs noprint">${FILE_TABS.map(([k, n]) => `<button data-href="${base}/${k}" aria-selected="${tab === k}">${n}</button>`).join('')}</div>`;
   S.fileClient = c;
   if (tab === 'home') {
@@ -719,6 +720,8 @@ async function officeSettings() {
 /* ---------- standing orders (הוראות קבע) through SUMIT — office only ---------- */
 const SOS = { pending_card: ['ממתין לכרטיס', 'warn'], active: ['פעיל', 'good'], failed: ['דורש טיפול', 'bad'], cancelled: ['בוטל', 'mut'], finished: ['הסתיים', 'mut'] };
 const fnUrl = n => CFG.supabaseUrl + '/functions/v1/' + n;
+/* helpers handed to sign.js (digital signatures) */
+const signCtx = () => ({ sb, q, view, crumb, frame, openModal, closeModal, confirmBox, toast, fail, fdate, fnUrl, loadScript, go, route, params: S.params });
 const payLink = t => location.origin + location.pathname + '#/pay/' + t;
 async function sumitCall(body) {
   const { data, error } = await sb.functions.invoke('sumit', { body });
@@ -1000,6 +1003,7 @@ async function route() {
   try {
     if (r[0] === 'reset') return pageReset();
     if (r[0] === 'pay') return await pagePay(r[1]);
+    if (r[0] === 'sign') return await window.ShrikiSign.page(r[1], signCtx());
     if (!S.session) { if (r[0] === 'join') return pageJoin(); return pageLogin(); }
     if (!S.profile) await loadMe();
     if (!isAdmin() && !S.client) {
@@ -1021,6 +1025,7 @@ async function route() {
       if (r[1] === 'fees') return await officeFees();
       if (r[1] === 'standing') return await officeStanding();
       if (r[1] === 'paylinks') return await officePayLinks();
+      if (r[1] === 'sign') return await window.ShrikiSign.office(signCtx());
       if (r[1] === 'opening') return await officeOpening();
       if (r[1] === 'settings') return await officeSettings();
       return go('#/office');
