@@ -69,6 +69,72 @@ const FORMS = {
     ],
   },
 
+  itc2550: {
+    name: 'טופס 2550 – הפסקת פעילות וסגירת תיק (מס הכנסה)', short: 'טופס 2550', file: 'forms/itc2550.pdf', acro: false,
+    sig: { page: 0, x: 32, y: 775, w: 98, h: 21 },
+    signerName: v => v.d_name, signerId: v => v.d_id,
+    prefill: (c, t) => {
+      const priv = [t.street, t.city].filter(Boolean).join(', ') || c.address;
+      return { to_name: c.full_name || c.business_name, to_addr: priv, file_no: t.file_no || t.tax_file || '', stop_date: today(),
+        biz_addr: c.address, d_name: c.full_name || c.business_name, d_id: t.tz || c.business_id, d_addr: priv, d_phone: c.phone, d_date: today() };
+    },
+    // flat form: pos = [x0, x1, baseline] in points from the page's top-left; sl = the x of the two printed slashes of a date
+    sections: [
+      { title: 'פרטי הנישום ומשרד השומה', fields: [
+        tx('to_name', 'לכבוד – שם הנישום', { pos: [398, 537, 92] }), tx('to_addr', 'לכבוד – כתובת', { pos: [398, 537, 112] }),
+        tx('file_no', 'מספר תיק', { pos: [28.3, 155.9, 212], comb: 9 }), tx('branch', 'חוליה', { pos: [157, 200, 212], al: 'c' }),
+        tx('wh_file', 'מספר תיק ניכויים', { pos: [28.3, 155.9, 243], comb: 9 }), tx('to_office', 'אל: פקיד השומה (משרד)', { pos: [413, 485, 206], al: 'c', sz: 8.5 }),
+        tx('ao_office', 'משרד השומה (בראש הטופס)', { pos: [29, 110, 52] }), tx('ao_addr', 'כתובת משרד השומה', { pos: [29, 139, 72] }),
+        tx('ao_city', 'ישוב משרד השומה', { pos: [29, 80, 92], al: 'c' }), tx('ao_zip', 'מיקוד משרד השומה', { pos: [108, 170, 92], al: 'c' }), tx('ao_phone', 'טלפון משרד השומה', { pos: [29, 141, 112], al: 'c' }),
+      ] },
+      { title: 'פרטים על הפסקת הפעילות', fields: [
+        cb('stop_section', 'פרטים על הפסקת הפעילות', { box: [542.3, 238.9] }),
+        dt('stop_date', 'תאריך ההפסקה', { sl: [490.7, 505.7], y: 286 }), dt('last_pay_date', 'תאריך אחרון לתשלום שכ"ע / תשלומים אחרים', { sl: [490.7, 505.7], y: 317 }),
+        cb('r_apartment', 'השכרת דירה למגורים (ס"ת 9.5)', { box: [449.7, 262.7] }), cb('r_sold', 'מכירת העסק', { box: [304.7, 262.7] }),
+        cb('r_rented', 'השכרת העסק', { box: [219.7, 262.7] }), cb('r_company', 'הקמת חברה חדשה', { box: [133.8, 262.7] }),
+        cb('r_no_salaried', 'חדלתי להיות שכיר החייב בהגשת דו"ח', { box: [449.7, 276.7] }), cb('r_no_controller', 'חדלתי להיות מנהל/בעל שליטה בחברה', { box: [305.3, 276.7] }),
+        tx('controller_detail', 'פירוט (מנהל/בעל שליטה)', { pos: [30, 95, 287], sz: 7.5 }), tx('biz_addr', 'כתובת העסק', { pos: [31, 458, 315], wide: true }),
+      ] },
+      { title: 'העסק נמכר / הושכר', fields: [
+        cb('sold_section', 'העסק נמכר – פרטי הבעלים החדשים', { box: [542.3, 322.1] }),
+        { row: 'הבעלים החדשים', fields: [tx('sold_first', 'שם פרטי', { pos: [442, 537, 356], sz: 8.5 }), tx('sold_last', 'שם משפחה', { pos: [344, 439, 356], sz: 8.5 }),
+          tx('sold_id', 'ת"ז / ח.פ.', { pos: [241, 343, 356], comb: 9 }), dt('sold_date', 'תאריך המכירה', { sl: [193.1, 208.1], y: 357 }), tx('sold_amount', 'סכום המכירה', { pos: [30, 161, 356], al: 'c', sz: 8.5 })] },
+        cb('rent_section', 'העסק הושכר – פרטי השוכר', { box: [542.3, 362.1] }),
+        { row: 'השוכר', fields: [tx('rent_first', 'שם פרטי', { pos: [442, 537, 396], sz: 8.5 }), tx('rent_last', 'שם משפחה', { pos: [344, 439, 396], sz: 8.5 }),
+          tx('rent_id', 'ת"ז / ח.פ.', { pos: [241, 343, 396], comb: 9 }), dt('rent_from', 'מתאריך', { sl: [189.8, 204.8], y: 397 }), dt('rent_to', 'עד תאריך', { sl: [111.9, 126.9], y: 397 }),
+          tx('rent_amount', 'התשלום החודשי האחרון', { pos: [29, 92, 396], al: 'c', sz: 8 })] },
+      ] },
+      { title: 'עבודה כשכיר והכנסות אחרות', fields: [
+        cb('emp_section', 'שכיר/ה (מצ"ב אישור מהמעביד)', { box: [542.3, 402.1] }),
+        { row: 'המעביד שלי', fields: [tx('emp_name', 'שם המעביד', { pos: [345, 537, 438], sz: 8.5 }), dt('emp_start', 'תאריך התחלת העבודה', { sl: [295.1, 310.1], y: 443 }),
+          tx('emp_salary', 'משכורת אחרונה ברוטו', { pos: [192, 264, 438], al: 'c', sz: 8.5 }), cb('emp_rel_yes', 'קרבה משפחתית: כן', { box: [179, 431] }),
+          tx('emp_rel', 'הקרבה', { pos: [68, 143, 438], al: 'c', sz: 8 }), cb('emp_rel_no', 'קרבה משפחתית: לא', { box: [51.7, 431] })] },
+        tx('emp_addr', 'כתובת המעביד', { pos: [31, 536, 468], wide: true }),
+        cb('sp_emp_section', 'בן/בת זוגי שכיר/ה', { box: [542.3, 475.1] }),
+        { row: 'המעביד של בן/בת הזוג', fields: [tx('sp_emp_name', 'שם המעביד', { pos: [345, 537, 511], sz: 8.5 }), dt('sp_emp_start', 'תאריך התחלת העבודה', { sl: [295.1, 310.1], y: 516 }),
+          tx('sp_emp_salary', 'משכורת אחרונה ברוטו', { pos: [192, 264, 511], al: 'c', sz: 8.5 }), cb('sp_emp_rel_yes', 'קרבה משפחתית: כן', { box: [179, 504] }),
+          tx('sp_emp_rel', 'הקרבה', { pos: [67, 142, 511], al: 'c', sz: 8 }), cb('sp_emp_rel_no', 'קרבה משפחתית: לא', { box: [53.3, 504] })] },
+        tx('sp_emp_addr', 'כתובת המעביד של בן/בת הזוג', { pos: [31, 536, 541], wide: true }),
+        cb('sp_self_section', 'בן/בת זוגי עצמאי/ת', { box: [542.3, 548.1] }),
+        { row: 'העסק של בן/בת הזוג', fields: [tx('sp_biz_name', 'שם העסק / משלח היד', { pos: [345, 537, 587], sz: 8.5 }), tx('sp_biz_income', 'הכנסה שנתית (שנת המס האחרונה)', { pos: [267, 341, 587], al: 'c', sz: 8.5 }),
+          tx('sp_biz_addr', 'כתובת העסק', { pos: [30, 263, 587], sz: 8.5 })] },
+        cb('my_inc_section', 'הכנסות אחרות שלי (כולל פטורות)', { box: [542, 592.7] }),
+        { row: 'הכנסות אחרות שלי', fields: [tx('my_src1', 'מקור הכנסה 1', { pos: [377, 536, 631], sz: 8.5 }), tx('my_amt1', 'הכנסה שנתית 1', { pos: [299, 373, 631], al: 'c', sz: 8.5 }),
+          tx('my_src2', 'מקור הכנסה 2', { pos: [377, 536, 649], sz: 8.5 }), tx('my_amt2', 'הכנסה שנתית 2', { pos: [299, 373, 649], al: 'c', sz: 8.5 })] },
+        cb('sp_inc_section', 'הכנסות אחרות של בן/בת הזוג', { box: [272.7, 592.7] }),
+        { row: 'הכנסות אחרות של בן/בת הזוג', fields: [tx('sp_src1', 'מקור הכנסה 1', { pos: [108, 267, 631], sz: 8.5 }), tx('sp_amt1', 'הכנסה שנתית 1', { pos: [30, 104, 631], al: 'c', sz: 8.5 }),
+          tx('sp_src2', 'מקור הכנסה 2', { pos: [108, 267, 649], sz: 8.5 }), tx('sp_amt2', 'הכנסה שנתית 2', { pos: [30, 104, 649], al: 'c', sz: 8.5 })] },
+        cb('stop_employees', 'הפסקה של העסקת עובדים ותשלומים (סעיף 164)', { box: [527.3, 674.4] }),
+        { k: 'remarks', l: 'הערות', t: 'm', lines: [705, 722], x0: 31, x1: 512 },
+      ] },
+      { title: 'הצהרה', fields: [
+        tx('d_name', 'שם מלא', { pos: [436, 536, 767] }), tx('d_id', 'מספר זהות', { pos: [328.6, 430.6, 767], comb: 9 }),
+        tx('d_addr', 'כתובת', { pos: [137, 323, 767] }), tx('d_phone', 'מספר טלפון', { pos: [31, 131, 767], al: 'c' }),
+        dt('d_date', 'תאריך', { pos: [436, 536, 794], al: 'c' }),
+      ] },
+    ],
+  },
+
   vatdebt: {
     name: 'בקשה לפריסת חוב (מע"מ)', short: 'פריסת חוב', file: 'forms/vat-debt.pdf', acro: false,
     sig: { page: 0, x: 90, y: 506, w: 68, h: 30 },
@@ -177,18 +243,27 @@ async function fill(type, values) {
     const v = values[f.k]; if (!v) continue;
     if (f.t === 'm') {
       const pg = pages[0], H = pg.getHeight(), w = f.x1 - f.x0;
-      const lines = wrapLines(v, w, 10, f.lines.length);
+      const lines = wrapLines(v, w, f.sz || 10, f.lines.length);
       for (let i = 0; i < lines.length; i++) { if (!lines[i]) continue;
         const img = await doc.embedPng(await textPng(lines[i], w, 13, 10, 'r'));
         pg.drawImage(img, { x: f.x0, y: H - f.lines[i] - 2, width: w, height: 13 }); }
       continue;
     }
     let b;
-    if (def.acro) { b = boxes[f.k]; if (!b) continue; }
-    else { const H = pages[0].getHeight(), [x0, x1, y] = f.pos; b = { p: 0, x: x0, y: H - y - 2, width: x1 - x0, height: 12, al: f.al === 'c' ? 'c' : 'r' }; }
+    if (!def.acro && f.sl) {   // date written around the two printed slashes: dd / mm / yyyy
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); if (!m) continue;
+      const pg = pages[0], H = pg.getHeight(), [s1, s2] = f.sl, top = H - f.y - 2;
+      for (const [txt, x0, x1] of [[m[3], s1 - 15, s1 - 0.5], [m[2], s1 + 3.5, s2 - 0.3], [m[1], s2 + 3.5, s2 + 26]]) {
+        const img = await doc.embedPng(await textPng(txt, x1 - x0, 12, 8.5, 'c')); pg.drawImage(img, { x: x0, y: top, width: x1 - x0, height: 12 });
+      }
+      continue;
+    }
+    if (!def.acro && f.box) { const H = pages[0].getHeight(), [bx, by] = f.box; b = { p: 0, x: bx + 0.6, y: H - by - 8.6, width: 6.2, height: 6.2 }; }
+    else if (def.acro) { b = boxes[f.k]; if (!b) continue; }
+    else { if (!f.pos) continue; const H = pages[0].getHeight(), [x0, x1, y] = f.pos; b = { p: 0, x: x0, y: H - y - 2, width: x1 - x0, height: 12, al: f.al === 'c' ? 'c' : 'r' }; }
     const pg = pages[b.p];
     if (f.t === 'c') {
-      const m = 1.6, o = { thickness: 1.3, color: ink };
+      const m = f.box ? 0.4 : 1.6, o = { thickness: f.box ? 1.1 : 1.3, color: ink };
       pg.drawLine({ start: { x: b.x + m, y: b.y + m }, end: { x: b.x + b.width - m, y: b.y + b.height - m }, ...o });
       pg.drawLine({ start: { x: b.x + m, y: b.y + b.height - m }, end: { x: b.x + b.width - m, y: b.y + m }, ...o });
       continue;
