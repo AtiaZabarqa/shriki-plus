@@ -28,7 +28,7 @@ const money = n => n ? "₪" + Number(n).toLocaleString("he-IL") : "";
 const today = () => new Date().toLocaleDateString("he-IL");
 const fmtDate = s => s ? new Date(s).toLocaleDateString("he-IL") : "";
 const blank = "__________";
-const DOC_NAMES = { fee:"הסכם התקשרות ושכר טרחה", rep:"ייפוי כוח לייצוג", annual:"הצהרה ואישור להגשת דוח שנתי", release:"הודעה על סיום התקשרות ושחרור מייצוג", handover:"אישור מסירת תיק חשבונאי למייצג חדש" };
+const DOC_NAMES = { fee:"הסכם התקשרות ושכר טרחה", rep:"ייפוי כוח לייצוג", annual:"הצהרה ואישור להגשת דוח שנתי", release:"הודעה על סיום התקשרות ושחרור מייצוג", handover:"אישור מסירת תיק חשבונאי למייצג חדש", form18:"טופס 18 – הודעה על סגירת עסק (מע\"מ)", vatdebt:"בקשה לפריסת חוב (מע\"מ)" };
 const HAND_ITEMS = ["ספרי הנהלת חשבונות וכרטסות","דוחות מע\"מ ודיווחים תקופתיים","דוחות שנתיים ושומות","דוחות ניכויים ותלושי שכר","אישורי ניהול ספרים וניכוי במקור","חשבוניות, קבלות ודפי בנק","גיבוי דיגיטלי מתוכנת הנהלת החשבונות","התכתבויות מול רשויות המס וביטוח לאומי"];
 const SERVICES = ["הנהלת חשבונות שוטפת", "טיפול בדיווחי מע\"מ תקופתיים", "הכנת דוחות שנתיים למס הכנסה", "טיפול בדיווחים למוסד לביטוח לאומי", "הכנת דוחות רווח והפסד", "טיפול בהתכתבויות מול רשויות המס", "טיפול בבקשות, אישורים והסדרים מול הרשויות", "טיפול בתיקי עוסק פטור ועוסק מורשה", "שירותי חשבות שכר והכנת תלושי שכר", "טיפול בדוחות ניכויים ובדיווחים הרלוונטיים", "שירותי ייעוץ והכוונה בענייני מס וחשבונאות"];
 const OFFICE_FULL = `${OFFICE.name} – ${OFFICE.owner} ${OFFICE.profession}`;
@@ -407,7 +407,8 @@ async function buildPDF({ s, sigCanvas, now, hash, ip }){
 const STATUS = { open: ['ממתין לחתימה', 'warn'], signed: ['נחתם', 'good'], cancelled: ['בוטל', 'mut'], expired: ['פג תוקף', 'mut'] };
 const stOf = r => r.status === 'open' && new Date(r.expires_at) < new Date() ? 'expired' : r.status;
 const signLink = t => location.origin + location.pathname + '#/sign/' + t;
-const SHORT = { fee: 'הסכם התקשרות', rep: 'ייפוי כוח', annual: 'דוח שנתי', release: 'שחרור מייצוג', handover: 'מסירת תיק' };
+const SHORT = { fee: 'הסכם התקשרות', rep: 'ייפוי כוח', annual: 'דוח שנתי', release: 'שחרור מייצוג', handover: 'מסירת תיק', form18: 'טופס 18', vatdebt: 'פריסת חוב' };
+const isForm = t => !!(window.ShrikiForms && window.ShrikiForms.FORMS[t]);
 
 /* ---------- styles (logo colors, scoped to .sg) ---------- */
 function css() {
@@ -462,8 +463,9 @@ function css() {
    ===================================================================== */
 let hasInk = false, pdfBlob = null, pdfName = '';
 const $ = id => document.getElementById(id);
-const signerData = () => ({ name: $('sName').value.trim(), id: $('sId').value.trim(), addr: $('sAddr').value.trim(), phone: $('sPhone').value.trim(), email: $('sEmail').value.trim() });
-const renderDoc = () => { $('sgDoc').innerHTML = TEMPLATES[D.t](D, signerData()); };
+const val = id => (($(id) || {}).value || '').trim();
+const signerData = () => ({ name: val('sName'), id: val('sId'), addr: val('sAddr'), phone: val('sPhone'), email: val('sEmail') });
+const renderDoc = () => { if ($('sgDoc')) $('sgDoc').innerHTML = TEMPLATES[D.t](D, signerData()); };
 
 async function page(token, ctx) {
   X = ctx; css(); X.frame(true);
@@ -476,6 +478,7 @@ async function page(token, ctx) {
   if (info.status === 'cancelled') return msg('הבקשה בוטלה', 'הבקשה לחתימה בוטלה על ידי המשרד. לפרטים נא לפנות למשרד.');
   if (info.status === 'expired') return msg('תוקף הקישור פג', 'נא לפנות למשרד לקבלת קישור חדש.');
 
+  if (info.source_url) return pdfPage(token, info, shell);
   const c = info.client || {}, p = info.payload || {};
   D = { ...p, t: info.doc_type, i: info.doc_no, c: info.created_at,
         name: p.name || c.business_name || c.full_name || '', id: p.id || c.business_id || '', phone: p.phone || c.phone || '', email: p.email || c.email || '', addr: p.addr || c.address || '' };
@@ -505,6 +508,51 @@ async function page(token, ctx) {
   $('sgAgree').onchange = updateBtn; if ($('sgFinal')) $('sgFinal').onchange = updateBtn;
   $('sgGo').onclick = () => doSign(token, info);
   X.loadScript(JSPDF).catch(() => {});
+}
+
+/* official PDF form: show the filled form as is, sign under it */
+async function pdfPage(token, info, shell) {
+  const F = window.ShrikiForms, p = info.payload || {};
+  D = { t: info.doc_type, i: info.doc_no, c: info.created_at, name: p.signerName || '' };
+  F.css();
+  shell(`${p.note ? `<div class="sg-card" style="background:var(--tint);border-color:#d5ece8">${esc(p.note)}</div>` : ''}
+    <div class="sg-card"><h2>${esc(info.title || DOC_NAMES[info.doc_type])}</h2><p class="note">נא לעיין בטופס שמולא עבורך. החתימה תוטבע על קו החתימה של הטופס.</p><div class="sgf-pages" id="sgPages"><p class="note">טוען את הטופס...</p></div></div>
+    <div class="sg-card" id="sgSign"><h2>פרטי החותם וחתימה</h2>
+      <div class="fg"><label class="f">שם מלא<input id="sName" autocomplete="name"></label><label class="f">תעודת זהות / מספר עוסק<input id="sId" inputmode="numeric"></label></div>
+      <label class="f" style="margin-top:12px">חתימה</label><div class="sg-pad"><canvas id="sgPad"></canvas></div>
+      <button class="btn g s" id="sgClear" type="button" style="margin-top:8px">ניקוי חתימה</button>
+      <label class="sg-check"><input type="checkbox" id="sgAgree"><span>קראתי את הטופס ואני מאשר/ת את נכונות הפרטים שבו. ידוע לי שחתימתי האלקטרונית מחייבת כמו חתימה בכתב יד.</span></label>
+      <button class="sg-btn" id="sgGo" disabled>חתימה ושליחה למשרד</button><p class="note" id="sgMsg" style="text-align:center"></p></div>
+    <div class="sg-card" id="sgDone" hidden style="text-align:center"><div class="sg-ok">✓</div><h2 style="justify-content:center">הטופס נחתם ונשלח למשרד</h2><button class="sg-btn lt" id="sgDl">הורדת הטופס החתום (PDF)</button></div>`,
+    (info.title || DOC_NAMES[info.doc_type]) + ' – לחתימה');
+  document.title = (info.title || DOC_NAMES[info.doc_type]);
+  $('sName').value = p.signerName || ''; $('sId').value = p.signerId || '';
+  ['sName', 'sId'].forEach(id => $(id).addEventListener('input', updateBtn));
+  setupPad(); $('sgAgree').onchange = updateBtn;
+  let src;
+  try { src = await F.renderPages(info.source_url, $('sgPages')); }
+  catch (e) { console.error(e); $('sgPages').innerHTML = '<p class="note">לא ניתן להציג את הטופס. נא לרענן את הדף.</p>'; return; }
+  $('sgGo').onclick = async () => {
+    const btn = $('sgGo'); btn.disabled = true; btn.textContent = 'מטביע חתימה ושולח...';
+    try {
+      const s = signerData(), now = new Date(), hash = await (async () => { const b = await crypto.subtle.digest('SHA-256', src); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); })();
+      const blob = await F.stamp(info.doc_type, src, $('sgPad'), [
+        ['מסמך', `${info.title || DOC_NAMES[info.doc_type]} · מזהה ${info.doc_no}`],
+        ['החותם', `${s.name} · ת.ז./מס' עוסק ${s.id}`],
+        ['מועד החתימה', now.toLocaleString('he-IL') + ` (UTC ${now.toISOString()})`],
+        ['כתובת IP', info.ip || 'לא זמינה', true],
+        ['מכשיר', navigator.userAgent, true],
+        ['טביעת אצבע של הטופס הממולא לפני החתימה (SHA-256)', hash, true],
+      ]);
+      pdfBlob = blob; pdfName = `${(info.title || DOC_NAMES[info.doc_type]).replace(/[\\/:*?"<>|]/g, '')} - ${s.name} - ${now.toISOString().slice(0, 10)}.pdf`;
+      const res = await fetch(X.fnUrl('sign-doc'), { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ t: token, doc_hash: hash, pdf: await toB64(blob), signer: { ...s, agree: true } }) });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(out.error || 'השליחה נכשלה');
+      $('sgSign').hidden = true; $('sgDone').hidden = false; $('sgDone').scrollIntoView({ behavior: 'smooth' });
+      $('sgDl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(pdfBlob); a.download = pdfName; document.body.appendChild(a); a.click(); a.remove(); };
+    } catch (e) { console.error(e); X.toast((e && e.message) || 'אירעה שגיאה. נא לנסות שוב.', true); btn.disabled = false; btn.textContent = 'חתימה ושליחה למשרד'; }
+  };
 }
 
 function setupPad() {
@@ -562,7 +610,7 @@ async function office(ctx) {
   const { sb, q, view, crumb, fdate } = X, f = X.params.f || 'open';
   const rows = await q(sb.from('sign_requests').select('id,token,doc_no,doc_type,title,status,created_at,viewed_at,signed_at,expires_at,signer,signer_ip,pdf_path,payload,client_id,clients(business_name,full_name,business_id,phone)').order('created_at', { ascending: false }).limit(1000));
   rows.forEach(r => r.st = stOf(r));
-  const list = rows.filter(r => f === 'all' || r.st === f);
+  const list = rows.filter(r => (f === 'all' || r.st === f) && (!X.params.c || r.client_id === X.params.c));
   const cnt = k => rows.filter(r => r.st === k).length;
   const fb = (k, n) => `<button class="btn ${f === k ? '' : 'g'} s" data-href="#/office/sign${k === 'open' ? '' : '?f=' + k}">${n} (${k === 'all' ? rows.length : cnt(k)})</button>`;
   view(crumb('מסמכים לחתימה', 'הסכמי התקשרות, ייפויי כוח, אישורי דוח שנתי, שחרור ומסירת תיק · הלקוח חותם בקישור, והמסמך החתום נשמר כאן', '#/office') +
@@ -617,7 +665,7 @@ async function newRequest(ctx, presetId) {
   const year = new Date().getFullYear() - 1, iso = new Date().toISOString().slice(0, 10);
   let t = 'fee';
   openModal(`<div class="sh"><h2>בקשת חתימה חדשה</h2><button class="btn g s" id="fx">סגירה</button></div>
-    <div class="sg-types" id="sgT">${[['fee', 'הסכם התקשרות', 'שכר טרחה'], ['rep', 'ייפוי כוח', 'ייצוג'], ['annual', 'דוח שנתי', 'הצהרה ואישור'], ['release', 'שחרור', 'סיום התקשרות'], ['handover', 'מסירת תיק', 'למייצג החדש']].map(([k, a, b]) => `<button type="button" data-t="${k}" aria-pressed="${k === t}">${a}<small>${b}</small></button>`).join('')}</div>
+    <div class="sg-types" id="sgT">${[['fee', 'הסכם התקשרות', 'שכר טרחה'], ['rep', 'ייפוי כוח', 'ייצוג'], ['annual', 'דוח שנתי', 'הצהרה ואישור'], ['release', 'שחרור', 'סיום התקשרות'], ['handover', 'מסירת תיק', 'למייצג החדש'], ['form18', 'טופס 18', 'סגירת עסק במע"מ'], ['vatdebt', 'פריסת חוב', 'בקשה למע"מ']].map(([k, a, b]) => `<button type="button" data-t="${k}" aria-pressed="${k === t}">${a}<small>${b}</small></button>`).join('')}</div>
     <form id="sgf">
       <label class="f">חיפוש לקוח<input id="sgq" type="search" placeholder="הקלידו שם או מספר עוסק" autocomplete="off"></label>
       <label class="f">לקוח<select name="client" id="sgcl" required></select></label>
@@ -635,6 +683,7 @@ async function newRequest(ctx, presetId) {
       <div data-for="release" hidden><div class="fg">
         <label class="f">מועד סיום ההתקשרות<input name="endDate" type="date" value="${iso}"></label>
         <label class="f">יתרת חוב פתוחה (₪, אופציונלי)<input name="balance" type="number" step="0.01" min="0"></label></div></div>
+      ${window.ShrikiForms ? ['form18', 'vatdebt'].map(k => `<div data-for="${k}" data-pdf="${k}" hidden><p class="note">הטופס הרשמי יישלח כמו שהוא, בלי לוגו ובלי שינוי במראה. הפרטים שמולאו מתיק הלקוח ניתנים לעריכה. קו החתימה נשאר ריק ללקוח.</p>${window.ShrikiForms.formHtml(k)}<button type="button" class="btn g s" data-preview="${k}" style="margin-top:6px">תצוגה מקדימה של הטופס הממולא</button></div>`).join('') : ''}
       <div data-for="handover" hidden><p class="note">הלקוח שבחרת הוא בעל התיק. המייצג החדש הוא זה שיחתום על קבלת החומר.</p><div class="fg">
         <label class="f">שם המייצג החדש<input name="repName"></label>
         <label class="f">תפקיד<select name="repRole"><option>רואה חשבון</option><option>יועץ מס</option><option>מנהל/ת חשבונות</option><option>הלקוח עצמו</option></select></label>
@@ -655,7 +704,22 @@ async function newRequest(ctx, presetId) {
     $('sgcl').innerHTML = `<option value="">${hits.length ? `בחרו לקוח (${hits.length})` : 'לא נמצאו לקוחות'}</option>` + hits.map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${esc(label(c))}</option>`).join('');
     if (v && hits.length === 1) $('sgcl').value = hits[0].id;
   };
-  $('sgq').oninput = fillClients; fillClients();
+  $('sgq').oninput = () => { fillClients(); prefillForms(); }; fillClients();
+  /* official PDF forms: prefill from the client's file, keep the office's edits */
+  const F = window.ShrikiForms; if (F) F.css();
+  const taxCache = {};
+  const prefillForms = async () => {
+    const c = cl.find(x => x.id === $('sgcl').value); if (!F || !c) return;
+    if (!(c.id in taxCache)) { try { const { data } = await sb.from('ar_client_tax').select('tz,street,city,zip').eq('client_id', c.id).maybeSingle(); taxCache[c.id] = data || {}; } catch (e) { taxCache[c.id] = {}; } }
+    document.querySelectorAll('#sgf [data-pdf]').forEach(box => F.writeValues(box, F.FORMS[box.dataset.pdf].prefill(c, taxCache[c.id]), true));
+  };
+  document.querySelectorAll('#sgf [data-ff]').forEach(el => el.addEventListener('input', () => el.dataset.touched = '1'));
+  $('sgcl').addEventListener('change', prefillForms); prefillForms();
+  document.querySelectorAll('#sgf [data-preview]').forEach(b => b.onclick = async () => {
+    const w = window.open('', '_blank'); b.disabled = true;
+    try { const blob = await F.fill(b.dataset.preview, F.readValues(b.closest('[data-pdf]'))); const u = URL.createObjectURL(blob); if (w) w.location = u; else window.open(u, '_blank'); }
+    catch (er) { if (w) w.close(); X.fail(er); } finally { b.disabled = false; }
+  });
   const sync = () => { document.querySelectorAll('#sgT [data-t]').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === t)); document.querySelectorAll('#sgf [data-for]').forEach(d => d.hidden = d.dataset.for !== t); };
   document.querySelectorAll('#sgT [data-t]').forEach(b => b.onclick = () => { t = b.dataset.t; sync(); });
   $('sgf').onsubmit = async e => {
@@ -673,10 +737,21 @@ async function newRequest(ctx, presetId) {
     }
     Object.keys(p).forEach(k => p[k] === '' && k !== 'services' && k !== 'items' && delete p[k]);
     const title = DOC_NAMES[t] + (t === 'annual' && p.taxYear ? ' ' + p.taxYear : '');
+    const btn = e.target.querySelector('button.btn:not([data-preview])');
+    let source_path = null;
     try {
-      const [r] = await q(sb.from('sign_requests').insert({ client_id: c.id, doc_type: t, title, payload: p }).select('id,token,doc_no,doc_type,title,payload,client_id'));
+      if (isForm(t)) {
+        btn.disabled = true; btn.textContent = 'ממלא את הטופס...';
+        const def = F.FORMS[t], values = F.readValues(document.querySelector(`#sgf [data-pdf="${t}"]`));
+        Object.assign(p, { values, signerName: def.signerName(values) || '', signerId: def.signerId(values) || '' });
+        const blob = await F.fill(t, values);
+        source_path = `${c.id}/draft-${t}-${Date.now()}.pdf`;
+        const { error } = await sb.storage.from('sign-docs').upload(source_path, blob, { contentType: 'application/pdf', upsert: false });
+        if (error) throw error;
+      }
+      const [r] = await q(sb.from('sign_requests').insert({ client_id: c.id, doc_type: t, title, payload: p, source_path }).select('id,token,doc_no,doc_type,title,payload,client_id'));
       share({ ...r, clients: c });
-    } catch (er) { X.fail(er); }
+    } catch (er) { X.fail(er); btn.disabled = false; btn.textContent = 'יצירת קישור לחתימה'; }
   };
 }
 
