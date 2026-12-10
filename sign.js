@@ -28,7 +28,7 @@ const money = n => n ? "₪" + Number(n).toLocaleString("he-IL") : "";
 const today = () => new Date().toLocaleDateString("he-IL");
 const fmtDate = s => s ? new Date(s).toLocaleDateString("he-IL") : "";
 const blank = "__________";
-const DOC_NAMES = { fee:"הסכם התקשרות ושכר טרחה", rep:"ייפוי כוח לייצוג", annual:"הצהרה ואישור להגשת דוח שנתי", release:"הודעה על סיום התקשרות ושחרור מייצוג", handover:"אישור מסירת תיק חשבונאי למייצג חדש", form18:"טופס 18 – הודעה על סגירת עסק (מע\"מ)", vatdebt:"בקשה לפריסת חוב (מע\"מ)" };
+const DOC_NAMES = { fee:"הסכם התקשרות ושכר טרחה", rep:"ייפוי כוח לייצוג", annual:"הצהרה ואישור להגשת דוח שנתי", release:"הודעה על סיום התקשרות ושחרור מייצוג", handover:"אישור מסירת תיק חשבונאי למייצג חדש", form18:"טופס 18 – הודעה על סגירת עסק (מע\"מ)", vatdebt:"בקשה לפריסת חוב (מע\"מ)", itc2550:"טופס 2550 – הפסקת פעילות וסגירת תיק (מס הכנסה)" };
 const HAND_ITEMS = ["ספרי הנהלת חשבונות וכרטסות","דוחות מע\"מ ודיווחים תקופתיים","דוחות שנתיים ושומות","דוחות ניכויים ותלושי שכר","אישורי ניהול ספרים וניכוי במקור","חשבוניות, קבלות ודפי בנק","גיבוי דיגיטלי מתוכנת הנהלת החשבונות","התכתבויות מול רשויות המס וביטוח לאומי"];
 const SERVICES = ["הנהלת חשבונות שוטפת", "טיפול בדיווחי מע\"מ תקופתיים", "הכנת דוחות שנתיים למס הכנסה", "טיפול בדיווחים למוסד לביטוח לאומי", "הכנת דוחות רווח והפסד", "טיפול בהתכתבויות מול רשויות המס", "טיפול בבקשות, אישורים והסדרים מול הרשויות", "טיפול בתיקי עוסק פטור ועוסק מורשה", "שירותי חשבות שכר והכנת תלושי שכר", "טיפול בדוחות ניכויים ובדיווחים הרלוונטיים", "שירותי ייעוץ והכוונה בענייני מס וחשבונאות"];
 const OFFICE_FULL = `${OFFICE.name} – ${OFFICE.owner} ${OFFICE.profession}`;
@@ -407,7 +407,7 @@ async function buildPDF({ s, sigCanvas, now, hash, ip }){
 const STATUS = { open: ['ממתין לחתימה', 'warn'], signed: ['נחתם', 'good'], cancelled: ['בוטל', 'mut'], expired: ['פג תוקף', 'mut'] };
 const stOf = r => r.status === 'open' && new Date(r.expires_at) < new Date() ? 'expired' : r.status;
 const signLink = t => location.origin + location.pathname + '#/sign/' + t;
-const SHORT = { fee: 'הסכם התקשרות', rep: 'ייפוי כוח', annual: 'דוח שנתי', release: 'שחרור מייצוג', handover: 'מסירת תיק', form18: 'טופס 18', vatdebt: 'פריסת חוב' };
+const SHORT = { fee: 'הסכם התקשרות', rep: 'ייפוי כוח', annual: 'דוח שנתי', release: 'שחרור מייצוג', handover: 'מסירת תיק', form18: 'טופס 18', vatdebt: 'פריסת חוב', itc2550: 'טופס 2550' };
 const isForm = t => !!(window.ShrikiForms && window.ShrikiForms.FORMS[t]);
 
 /* ---------- styles (logo colors, scoped to .sg) ---------- */
@@ -665,7 +665,7 @@ async function newRequest(ctx, presetId) {
   const year = new Date().getFullYear() - 1, iso = new Date().toISOString().slice(0, 10);
   let t = 'fee';
   openModal(`<div class="sh"><h2>בקשת חתימה חדשה</h2><button class="btn g s" id="fx">סגירה</button></div>
-    <div class="sg-types" id="sgT">${[['fee', 'הסכם התקשרות', 'שכר טרחה'], ['rep', 'ייפוי כוח', 'ייצוג'], ['annual', 'דוח שנתי', 'הצהרה ואישור'], ['release', 'שחרור', 'סיום התקשרות'], ['handover', 'מסירת תיק', 'למייצג החדש'], ['form18', 'טופס 18', 'סגירת עסק במע"מ'], ['vatdebt', 'פריסת חוב', 'בקשה למע"מ']].map(([k, a, b]) => `<button type="button" data-t="${k}" aria-pressed="${k === t}">${a}<small>${b}</small></button>`).join('')}</div>
+    <div class="sg-types" id="sgT">${[['fee', 'הסכם התקשרות', 'שכר טרחה'], ['rep', 'ייפוי כוח', 'ייצוג'], ['annual', 'דוח שנתי', 'הצהרה ואישור'], ['release', 'שחרור', 'סיום התקשרות'], ['handover', 'מסירת תיק', 'למייצג החדש'], ['form18', 'טופס 18', 'סגירת עסק במע"מ'], ['vatdebt', 'פריסת חוב', 'בקשה למע"מ'], ['itc2550', 'טופס 2550', 'סגירת תיק במס הכנסה']].map(([k, a, b]) => `<button type="button" data-t="${k}" aria-pressed="${k === t}">${a}<small>${b}</small></button>`).join('')}</div>
     <form id="sgf">
       <label class="f">חיפוש לקוח<input id="sgq" type="search" placeholder="הקלידו שם או מספר עוסק" autocomplete="off"></label>
       <label class="f">לקוח<select name="client" id="sgcl" required></select></label>
@@ -683,7 +683,7 @@ async function newRequest(ctx, presetId) {
       <div data-for="release" hidden><div class="fg">
         <label class="f">מועד סיום ההתקשרות<input name="endDate" type="date" value="${iso}"></label>
         <label class="f">יתרת חוב פתוחה (₪, אופציונלי)<input name="balance" type="number" step="0.01" min="0"></label></div></div>
-      ${window.ShrikiForms ? ['form18', 'vatdebt'].map(k => `<div data-for="${k}" data-pdf="${k}" hidden><p class="note">הטופס הרשמי יישלח כמו שהוא, בלי לוגו ובלי שינוי במראה. הפרטים שמולאו מתיק הלקוח ניתנים לעריכה. קו החתימה נשאר ריק ללקוח.</p>${window.ShrikiForms.formHtml(k)}<button type="button" class="btn g s" data-preview="${k}" style="margin-top:6px">תצוגה מקדימה של הטופס הממולא</button></div>`).join('') : ''}
+      ${window.ShrikiForms ? ['form18', 'vatdebt', 'itc2550'].map(k => `<div data-for="${k}" data-pdf="${k}" hidden><p class="note">הטופס הרשמי יישלח כמו שהוא, בלי לוגו ובלי שינוי במראה. הפרטים שמולאו מתיק הלקוח ניתנים לעריכה. קו החתימה נשאר ריק ללקוח.</p>${window.ShrikiForms.formHtml(k)}<button type="button" class="btn g s" data-preview="${k}" style="margin-top:6px">תצוגה מקדימה של הטופס הממולא</button></div>`).join('') : ''}
       <div data-for="handover" hidden><p class="note">הלקוח שבחרת הוא בעל התיק. המייצג החדש הוא זה שיחתום על קבלת החומר.</p><div class="fg">
         <label class="f">שם המייצג החדש<input name="repName"></label>
         <label class="f">תפקיד<select name="repRole"><option>רואה חשבון</option><option>יועץ מס</option><option>מנהל/ת חשבונות</option><option>הלקוח עצמו</option></select></label>
@@ -710,7 +710,7 @@ async function newRequest(ctx, presetId) {
   const taxCache = {};
   const prefillForms = async () => {
     const c = cl.find(x => x.id === $('sgcl').value); if (!F || !c) return;
-    if (!(c.id in taxCache)) { try { const { data } = await sb.from('ar_client_tax').select('tz,street,city,zip').eq('client_id', c.id).maybeSingle(); taxCache[c.id] = data || {}; } catch (e) { taxCache[c.id] = {}; } }
+    if (!(c.id in taxCache)) { try { const { data } = await sb.from('ar_client_tax').select('tz,street,city,zip,file_no,tax_file').eq('client_id', c.id).maybeSingle(); taxCache[c.id] = data || {}; } catch (e) { taxCache[c.id] = {}; } }
     document.querySelectorAll('#sgf [data-pdf]').forEach(box => F.writeValues(box, F.FORMS[box.dataset.pdf].prefill(c, taxCache[c.id]), true));
   };
   document.querySelectorAll('#sgf [data-ff]').forEach(el => el.addEventListener('input', () => el.dataset.touched = '1'));
