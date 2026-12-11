@@ -289,7 +289,7 @@ async function renderPages(url, holder) {
   await load(PDFJS);
   window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
   const bytes = await (await fetch(url)).arrayBuffer();
-  const pdf = await window.pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
+  const pdf = await window.pdfjsLib.getDocument({ data: bytes.slice(0), isEvalSupported: false }).promise; // blocks CVE-2024-4367 (JS execution from a crafted PDF)
   holder.innerHTML = '';
   const W = Math.min(holder.clientWidth || 700, 900) * Math.min(window.devicePixelRatio || 1, 2) * 1.4;
   for (let i = 1; i <= pdf.numPages; i++) {
