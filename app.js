@@ -897,10 +897,46 @@ async function officePayLinks() {
   const fb = (k, n) => `<button class="btn ${f === k ? '' : 'g'} s" data-href="#/office/paylinks${k === 'open' ? '' : '?f=' + k}">${n} (${k === 'all' ? rows.length : rows.filter(r => r.status === k).length})</button>`;
   view(crumb('קישורי תשלום', 'תשלום חד-פעמי בכרטיס אשראי דרך SUMIT · חשבונית מס/קבלה נשלחת ללקוח אוטומטית', '#/office/fees') +
     `<div class="k4" style="margin-bottom:18px"><div class="card kpi"><small>ממתינים לתשלום</small><b>${money(sum(rows.filter(r => r.status === 'open')))}</b><em>${rows.filter(r => r.status === 'open').length} קישורים</em></div><div class="card kpi"><small>שולמו</small><b style="color:var(--good)">${money(sum(rows.filter(r => r.status === 'paid')))}</b><em>${rows.filter(r => r.status === 'paid').length} קישורים</em></div></div>
-    <div class="row noprint" style="margin-bottom:12px">${fb('open', 'ממתינים')}${fb('paid', 'שולמו')}${fb('cancelled', 'בוטלו')}${fb('all', 'הכול')}</div>
-    <div class="card" style="padding:6px 10px">${list.length ? `<div class="scroll"><table class="stack"><thead><tr><th>לקוח</th><th>תיאור</th><th class="n">סכום</th><th>סטטוס</th><th>נוצר</th><th>שולם</th><th></th></tr></thead><tbody>${list.map(r => `<tr><td><b>${esc(r.clients?.business_name || '')}</b></td><td>${esc(r.description)}${r.max_payments > 1 ? `<div class="note">עד ${r.max_payments} תשלומים</div>` : ''}</td><td class="n">${money(r.amount)}</td><td><span class="tag ${PLS[r.status][1]}">${PLS[r.status][0]}</span>${r.last_error && r.status === 'open' ? `<div class="note" style="color:var(--bad)">ניסיון אחרון: ${esc(r.last_error)}</div>` : ''}</td><td>${fdate(r.created_at.slice(0, 10))}</td><td>${r.paid_at ? fdate(r.paid_at.slice(0, 10)) + (r.card_last4 ? `<div class="note">כרטיס ${esc(r.card_last4)}</div>` : '') : '—'}${r.document_url ? `<div><a href="${esc(r.document_url)}" target="_blank" rel="noopener">חשבונית</a></div>` : ''}</td><td><div class="row">${r.status === 'open' ? `<a class="btn s" href="https://wa.me/?text=${encodeURIComponent(linkMsg(r.clients?.business_name || '', r.amount, payLink(r.token)))}" target="_blank" rel="noopener">וואטסאפ</a><button class="btn g s" data-plcopy="${r.token}">העתקה</button><button class="btn r s" data-plcancel="${r.id}">ביטול</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">אין קישורים להצגה. יוצרים קישורים במסך "גביית שכר טרחה".</div>'}</div>`);
+    <div class="row noprint" style="margin-bottom:12px">${fb('open', 'ממתינים')}${fb('paid', 'שולמו')}${fb('cancelled', 'בוטלו')}${fb('all', 'הכול')}<span class="grow"></span>${rows.some(r => r.status === 'open') ? '<button class="btn s" id="plremind">שליחת תזכורת במייל לחייבים</button>' : ''}</div>
+    <div class="card" style="padding:6px 10px">${list.length ? `<div class="scroll"><table class="stack"><thead><tr><th>לקוח</th><th>תיאור</th><th class="n">סכום</th><th>סטטוס</th><th>נוצר</th><th>שולם</th><th></th></tr></thead><tbody>${list.map(r => `<tr><td><b>${esc(r.clients?.business_name || '')}</b></td><td>${esc(r.description)}${r.max_payments > 1 ? `<div class="note">עד ${r.max_payments} תשלומים</div>` : ''}</td><td class="n">${money(r.amount)}</td><td><span class="tag ${PLS[r.status][1]}">${PLS[r.status][0]}</span>${r.last_error && r.status === 'open' ? `<div class="note" style="color:var(--bad)">ניסיון אחרון: ${esc(r.last_error)}</div>` : ''}${r.last_reminder_at && r.status === 'open' ? `<div class="note">תזכורת במייל: ${fdate(r.last_reminder_at.slice(0, 10))}${r.reminder_count > 1 ? ` (${r.reminder_count} פעמים)` : ''}</div>` : ''}</td><td>${fdate(r.created_at.slice(0, 10))}</td><td>${r.paid_at ? fdate(r.paid_at.slice(0, 10)) + (r.card_last4 ? `<div class="note">כרטיס ${esc(r.card_last4)}</div>` : '') : '—'}${r.document_url ? `<div><a href="${esc(r.document_url)}" target="_blank" rel="noopener">חשבונית</a></div>` : ''}</td><td><div class="row">${r.status === 'open' ? `<a class="btn s" href="https://wa.me/?text=${encodeURIComponent(linkMsg(r.clients?.business_name || '', r.amount, payLink(r.token)))}" target="_blank" rel="noopener">וואטסאפ</a><button class="btn g s" data-plcopy="${r.token}">העתקה</button><button class="btn r s" data-plcancel="${r.id}">ביטול</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">אין קישורים להצגה. יוצרים קישורים במסך "גביית שכר טרחה".</div>'}</div>`);
   document.querySelectorAll('[data-plcopy]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(payLink(b.dataset.plcopy)); toast('הקישור הועתק'); } catch (e) { toast(payLink(b.dataset.plcopy)); } });
   document.querySelectorAll('[data-plcancel]').forEach(b => b.onclick = async () => { if (!await confirmBox('ביטול קישור', 'לבטל את הקישור? הלקוח לא יוכל לשלם בו.', 'ביטול הקישור')) return; try { await q(sb.from('office_pay_links').update({ status: 'cancelled' }).eq('id', b.dataset.plcancel).eq('status', 'open')); toast('הקישור בוטל'); route(); } catch (er) { fail(er); } });
+  const rb = $('#plremind'); if (rb) rb.onclick = () => remindForm();
+}
+/* ---------- email reminders to clients with an open payment link (sent from notifications@atia-shriki.com) ---------- */
+async function remindCall(body) {
+  const { data, error } = await sb.functions.invoke('fee-reminders', { body });
+  if (error) { let m = error.message; try { const j = await error.context.json(); m = j.error || m; } catch (e) { } throw new Error(m); }
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+async function remindForm() {
+  let d; try { d = await remindCall({ action: 'preview' }); } catch (er) { return fail(er); }
+  const okMail = e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e || '');
+  const recent = r => r.last_reminder_at && Date.now() - new Date(r.last_reminder_at).getTime() < 3 * 864e5;
+  openModal(`<div class="sh"><h2>תזכורת במייל לחייבים</h2><button class="btn g s" id="fx">סגירה</button></div>
+    ${d.configured ? '' : '<div class="banner" style="background:var(--warnbg,#fff6e0);border-color:#d98b0055">שליחת המיילים עוד לא מחוברת: חסר המפתח RESEND_API_KEY ב-Supabase (Edge Functions ← Secrets). אפשר לראות את הרשימה, אבל לא לשלוח.</div>'}
+    <p class="note">כל לקוח מסומן יקבל מייל מ-notifications@atia-shriki.com עם הסכום, התיאור וכפתור לתשלום בקישור שלו. מי שקיבל תזכורת ב-3 הימים האחרונים לא מסומן מראש.</p>
+    <div class="row" style="margin:8px 0"><button class="btn g s" id="rmall">סימון הכול</button><button class="btn g s" id="rmnone">ניקוי</button><span class="grow"></span><span class="note" id="rmsum"></span></div>
+    <div class="scroll" style="max-height:50vh"><table class="stack"><thead><tr><th></th><th>לקוח</th><th>מייל</th><th class="n">סכום</th><th>תזכורת אחרונה</th></tr></thead><tbody>${d.rows.map(r => `<tr><td><input type="checkbox" data-rmid="${r.id}" data-amt="${+r.amount}" ${okMail(r.email) ? (recent(r) ? '' : 'checked') : 'disabled'}></td><td><b>${esc(r.name)}</b><div class="note">${esc(r.description)}</div></td><td>${okMail(r.email) ? esc(r.email) : '<span class="tag mut">אין מייל</span>'}</td><td class="n">${money(r.amount)}</td><td>${r.last_reminder_at ? fdate(r.last_reminder_at.slice(0, 10)) + (r.reminder_count > 1 ? ` <span class="note">(${r.reminder_count})</span>` : '') : '—'}</td></tr>`).join('')}</tbody></table></div>
+    <div class="row" style="margin-top:14px"><button class="btn" id="rmsend" ${d.configured ? '' : 'disabled'}>שליחה</button></div>`, true);
+  $('#fx').onclick = closeModal;
+  const boxes = () => [...document.querySelectorAll('[data-rmid]')];
+  const upd = () => { const on = boxes().filter(b => b.checked); $('#rmsum').textContent = `${on.length} לקוחות · ${money(on.reduce((a, b) => a + +b.dataset.amt, 0))}`; $('#rmsend').textContent = on.length ? `שליחה ל-${on.length} לקוחות` : 'שליחה'; };
+  boxes().forEach(b => b.onchange = upd); upd();
+  $('#rmall').onclick = () => { boxes().forEach(b => { if (!b.disabled) b.checked = true; }); upd(); };
+  $('#rmnone').onclick = () => { boxes().forEach(b => b.checked = false); upd(); };
+  $('#rmsend').onclick = async e => {
+    const ids = boxes().filter(b => b.checked).map(b => b.dataset.rmid);
+    if (!ids.length) return toast('לא סומנו לקוחות', true);
+    if (!await confirmBox('שליחת תזכורות', `לשלוח תזכורת תשלום במייל ל-${ids.length} לקוחות?`, 'שליחה')) return remindForm();
+    try {
+      const r = await remindCall({ action: 'send', ids });
+      const more = [r.skipped?.length ? `${r.skipped.length} בלי מייל` : '', r.failed?.length ? `נכשלו: ${r.failed.join(', ')}` : ''].filter(Boolean).join(' · ');
+      toast(`נשלחו ${r.sent} תזכורות${more ? ' · ' + more : ''}`, !!r.failed?.length);
+      closeModal(); route();
+    } catch (er) { fail(er); }
+  };
 }
 async function officeOpening() {
   const rows = await q(sb.rpc('fees_board'));
