@@ -7,7 +7,7 @@
 let X = null;          // helpers handed over by app.js
 let D = null;          // the document being signed
 const LOGO_URL = new URL('sign-logo.jpg', (document.currentScript && document.currentScript.src) || location.href).href;
-const JSPDF = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+const JSPDF = new URL('vendor/jspdf.umd.min.js', (document.currentScript && document.currentScript.src) || location.href).href; // self-hosted jspdf@2.5.1
 const OFFICE = {
   name:       "AtiaShriki",
   owner:      "עטיה שריקי",

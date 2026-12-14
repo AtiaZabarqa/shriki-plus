@@ -3,7 +3,10 @@
    All permissions are enforced by the database (RLS + guarded functions). */
 (() => {
 'use strict';
+// never run inside someone else's frame (clickjacking)
+if (window.top !== window.self) { document.body.innerHTML = ''; try { window.top.location = window.self.location.href; } catch (e) { /* blocked */ } return; }
 const CFG = window.SHRIKI_CONFIG;
+const SEC = window.ShrikiSecurity;
 const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
 
 /* ---------- helpers ---------- */
@@ -480,6 +483,7 @@ async function settingsForm(cid, s, asOffice, back) {
   ${asOffice ? F('income_tax_adv_pct', 'מקדמות מס הכנסה (%)', 'number', 'step="0.1"') + F('ni_adv_monthly', 'מקדמת ביטוח לאומי לחודש (₪)', 'number') + F('withholding_file', 'תיק ניכויים') + `<label class="f">דיווח ניכויים<select name="withholding_period"><option value="none" ${s.withholding_period === 'none' ? 'selected' : ''}>אין עובדים</option><option value="monthly" ${s.withholding_period === 'monthly' ? 'selected' : ''}>חודשי</option><option value="bimonthly" ${s.withholding_period === 'bimonthly' ? 'selected' : ''}>דו-חודשי</option></select></label>` + F('alloc_min', 'סף מספר הקצאה (₪)', 'number') + F('patur_ceiling', 'תקרת עוסק פטור (₪)', 'number') + F('sec46_number', 'אישור סעיף 46 (עמותה)') + `<label class="chk"><input type="checkbox" name="client_can_issue" ${s.client_can_issue ? 'checked' : ''}> הלקוח רשאי להפיק מסמכים</label>` : ''}
   </div></div><div class="row" style="margin-top:14px"><button class="btn">שמירה</button></div></form>`);
   $('#logo').onchange = async e => { const f = e.target.files[0]; if (!f) return; if (f.size > 2 * 1024 * 1024) return toast('הלוגו גדול מדי (עד 2MB)', true); const path = `${cid}/logo/logo-${Date.now()}.${(f.name.split('.').pop() || 'png').toLowerCase()}`; const { error } = await sb.storage.from('acc-files').upload(path, f, { contentType: f.type }); if (error) return fail(error); try { await q(sb.from('acc_settings').update({ logo_path: path }).eq('client_id', cid)); toast('הלוגו נשמר'); route(); } catch (er) { fail(er); } };
+  if (!asOffice) { $('#view main').insertAdjacentHTML('beforeend', '<div id="secbox"></div><div id="auditbox"></div>'); SEC.card('#secbox'); SEC.auditCard('#auditbox', cid); }
   $('#sf').onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target);
     const row = { legal_name: f.get('legal_name'), address: f.get('address'), phone: f.get('phone'), email: f.get('email'), website: f.get('website'), bank_details: f.get('bank_details'), doc_footer: f.get('doc_footer') };
@@ -596,12 +600,12 @@ async function officeFile(cid, tab) {
     if (tab === 'tb') {
       const rows = await q(sb.rpc('acc_trial_balance', { p_client: cid, p_to: to, p_from: from }));
       const d = rows.reduce((a, r) => a + Math.max(0, +r.balance), 0), c = rows.reduce((a, r) => a + Math.max(0, -r.balance), 0);
-      view(head + `<form class="row noprint" id="tf" style="margin-bottom:12px"><label class="f" style="flex-direction:row;align-items:center;gap:8px">נכון ליום<input type="date" name="to" value="${to}" style="width:auto"></label><button class="btn g">הצגה</button><button type="button" class="btn g" onclick="window.print()">הדפסה</button></form><div class="card" style="padding:6px 10px">${rows.length ? `<table><thead><tr><th>חשבון</th><th>שם</th><th class="n">יתרת חובה</th><th class="n">יתרת זכות</th></tr></thead><tbody>${rows.map(r => `<tr class="click" data-href="${base}/ledger?acc=${esc(r.account)}&from=${from}&to=${to}"><td>${esc(r.account)}</td><td>${esc(r.name)}</td><td class="n">${+r.balance > 0 ? money(r.balance) : ''}</td><td class="n">${+r.balance < 0 ? money(-r.balance) : ''}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="2">סה"כ <span class="tag ${Math.abs(d - c) < 0.02 ? 'good' : 'bad'}">${Math.abs(d - c) < 0.02 ? 'מאוזן' : 'לא מאוזן'}</span></td><td class="n">${money(d)}</td><td class="n">${money(c)}</td></tr></tfoot></table>` : '<div class="empty">אין יתרות.</div>'}</div>`);
+      view(head + `<form class="row noprint" id="tf" style="margin-bottom:12px"><label class="f" style="flex-direction:row;align-items:center;gap:8px">נכון ליום<input type="date" name="to" value="${to}" style="width:auto"></label><button class="btn g">הצגה</button><button type="button" class="btn g" data-act="print">הדפסה</button></form><div class="card" style="padding:6px 10px">${rows.length ? `<table><thead><tr><th>חשבון</th><th>שם</th><th class="n">יתרת חובה</th><th class="n">יתרת זכות</th></tr></thead><tbody>${rows.map(r => `<tr class="click" data-href="${base}/ledger?acc=${esc(r.account)}&from=${from}&to=${to}"><td>${esc(r.account)}</td><td>${esc(r.name)}</td><td class="n">${+r.balance > 0 ? money(r.balance) : ''}</td><td class="n">${+r.balance < 0 ? money(-r.balance) : ''}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="2">סה"כ <span class="tag ${Math.abs(d - c) < 0.02 ? 'good' : 'bad'}">${Math.abs(d - c) < 0.02 ? 'מאוזן' : 'לא מאוזן'}</span></td><td class="n">${money(d)}</td><td class="n">${money(c)}</td></tr></tfoot></table>` : '<div class="empty">אין יתרות.</div>'}</div>`);
     } else {
       const rows = await q(sb.rpc('acc_profit_loss', { p_client: cid, p_from: from, p_to: to }));
       const inc = rows.filter(r => r.account[0] === '4'), exp = rows.filter(r => r.account[0] !== '4');
       const ti = inc.reduce((a, r) => a + +r.amount, 0), te = exp.reduce((a, r) => a + +r.amount, 0);
-      view(head + `<form class="row noprint" id="tf" style="margin-bottom:12px"><label class="f" style="flex-direction:row;align-items:center;gap:8px">עד יום<input type="date" name="to" value="${to}" style="width:auto"></label><button class="btn g">הצגה</button><button type="button" class="btn g" onclick="window.print()">הדפסה</button></form><div class="card"><h2 style="margin-bottom:8px">דוח רווח והפסד · ${fdate(from)}–${fdate(to)}</h2><table><tbody><tr><td colspan="2"><b>הכנסות</b></td></tr>${inc.map(r => `<tr><td>${esc(r.account)} ${esc(r.name)}</td><td class="n">${money(r.amount)}</td></tr>`).join('') || '<tr><td colspan="2" class="note">אין</td></tr>'}<tr><td><b>סה"כ הכנסות</b></td><td class="n"><b>${money(ti)}</b></td></tr><tr><td colspan="2"><b>הוצאות</b></td></tr>${exp.map(r => `<tr><td>${esc(r.account)} ${esc(r.name)}</td><td class="n">${money(r.amount)}</td></tr>`).join('') || '<tr><td colspan="2" class="note">אין</td></tr>'}<tr><td><b>סה"כ הוצאות</b></td><td class="n"><b>${money(te)}</b></td></tr></tbody><tfoot><tr><td>${s.entity_type === 'amuta' ? 'עודף (גירעון)' : 'רווח (הפסד) לפני מס'}</td><td class="n">${money(ti - te)}</td></tr></tfoot></table></div>`);
+      view(head + `<form class="row noprint" id="tf" style="margin-bottom:12px"><label class="f" style="flex-direction:row;align-items:center;gap:8px">עד יום<input type="date" name="to" value="${to}" style="width:auto"></label><button class="btn g">הצגה</button><button type="button" class="btn g" data-act="print">הדפסה</button></form><div class="card"><h2 style="margin-bottom:8px">דוח רווח והפסד · ${fdate(from)}–${fdate(to)}</h2><table><tbody><tr><td colspan="2"><b>הכנסות</b></td></tr>${inc.map(r => `<tr><td>${esc(r.account)} ${esc(r.name)}</td><td class="n">${money(r.amount)}</td></tr>`).join('') || '<tr><td colspan="2" class="note">אין</td></tr>'}<tr><td><b>סה"כ הכנסות</b></td><td class="n"><b>${money(ti)}</b></td></tr><tr><td colspan="2"><b>הוצאות</b></td></tr>${exp.map(r => `<tr><td>${esc(r.account)} ${esc(r.name)}</td><td class="n">${money(r.amount)}</td></tr>`).join('') || '<tr><td colspan="2" class="note">אין</td></tr>'}<tr><td><b>סה"כ הוצאות</b></td><td class="n"><b>${money(te)}</b></td></tr></tbody><tfoot><tr><td>${s.entity_type === 'amuta' ? 'עודף (גירעון)' : 'רווח (הפסד) לפני מס'}</td><td class="n">${money(ti - te)}</td></tr></tfoot></table></div>`);
     }
     $('#tf').onsubmit = e => { e.preventDefault(); go(`${base}/${tab}?to=${new FormData(e.target).get('to')}`); };
     return;
@@ -714,6 +718,8 @@ function officeInvite() {
 async function officeSettings() {
   let staff = null; try { staff = await q(sb.rpc('staff_list')); } catch (e) { staff = null; }
   view(crumb('הגדרות המשרד', '', '#/office') + `<div class="card"><h3>המשרד</h3><p>${esc(CFG.officeName)}</p><p class="note">מחובר/ת בתור ${esc(S.profile.email)}</p></div>` + (staff ? `<div class="card" style="margin-top:14px"><h3 style="margin-bottom:10px">אנשי צוות עם גישת משרד</h3><table><tbody>${staff.map(m => `<tr><td>${esc(m.email)}${m.is_me ? ' <span class="tag">את/ה</span>' : ''}</td><td>${m.has_user ? '<span class="tag good">רשום</span>' : '<span class="tag mut">טרם נרשם</span>'}</td><td>${m.is_me ? '' : `<button class="btn r s" data-rm="${esc(m.email)}">הסרה</button>`}</td></tr>`).join('')}</tbody></table><form id="stf" class="row" style="margin-top:12px"><input name="e" type="email" placeholder="דוא״ל איש צוות" required style="max-width:300px"><button class="btn">הוספה</button></form><p class="note">איש צוות שנוסף יקבל גישת משרד כשיירשם עם הדוא"ל הזה.</p></div>` : ''));
+  $('#view main').insertAdjacentHTML('beforeend', '<div id="secbox"></div><div id="auditbox"></div>');
+  SEC.card('#secbox', { office: true }); SEC.auditCard('#auditbox');
   const f = $('#stf'); if (f) f.onsubmit = async e => { e.preventDefault(); try { await q(sb.rpc('staff_add', { p_email: new FormData(f).get('e') })); toast('נוסף'); route(); } catch (er) { fail(er); } };
   document.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { if (!await confirmBox('הסרת איש צוות', `להסיר את ${b.dataset.rm}?`, 'הסרה')) return; try { await q(sb.rpc('staff_remove', { p_email: b.dataset.rm })); route(); } catch (er) { fail(er); } });
 }
@@ -721,6 +727,7 @@ async function officeSettings() {
 const SOS = { pending_card: ['ממתין לכרטיס', 'warn'], active: ['פעיל', 'good'], failed: ['דורש טיפול', 'bad'], cancelled: ['בוטל', 'mut'], finished: ['הסתיים', 'mut'] };
 const fnUrl = n => CFG.supabaseUrl + '/functions/v1/' + n;
 /* helpers handed to sign.js (digital signatures) */
+const secCtx = () => ({ sb, q, S, esc, view, authShell, openModal, closeModal, confirmBox, toast, fail, route });
 const signCtx = () => ({ sb, q, view, crumb, frame, openModal, closeModal, confirmBox, toast, fail, fdate, fnUrl, loadScript, go, route, params: S.params });
 const payLink = t => location.origin + location.pathname + '#/pay/' + t;
 async function sumitCall(body) {
@@ -849,7 +856,7 @@ async function pagePay(token) {
       <p class="note" style="text-align:center">פרטי הכרטיס עוברים ישירות ל-SUMIT בחיבור מוצפן</p>
     </form>`, once);
   try {
-    if (!window.jQuery) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js');
+    if (!window.jQuery) await loadScript('vendor/jquery.min.js');
     await loadScript('https://app.sumit.co.il/scripts/payments.js');
     window.OfficeGuy.Payments.BindFormSubmit({ CompanyID: info.company_id, APIPublicKey: info.public_key });
     $('#payf').addEventListener('submit', () => { const b = $('#paybtn'); setTimeout(() => { if (document.querySelector('.og-errors')?.textContent.trim()) { $('.og-errors').style.display = ''; b.textContent = 'נסו שוב'; } }, 600); b.textContent = 'שולח...'; }, true);
@@ -1005,6 +1012,10 @@ async function route() {
     if (r[0] === 'pay') return await pagePay(r[1]);
     if (r[0] === 'sign') return await window.ShrikiSign.page(r[1], signCtx());
     if (!S.session) { if (r[0] === 'join') return pageJoin(); return pageLogin(); }
+    const g = await SEC.gate();
+    if (g === 'challenge') return await SEC.pageChallenge();
+    if (g === 'enroll') return await SEC.pageEnroll(true);
+    SEC.idle();
     if (!S.profile) await loadMe();
     if (!isAdmin() && !S.client) {
       const pend = (() => { try { return JSON.parse(localStorage.getItem(PENDING) || 'null'); } catch (e) { return null; } })();
@@ -1049,15 +1060,18 @@ async function route() {
 document.addEventListener('click', async e => {
   const h = e.target.closest('[data-href]'); if (h) { e.preventDefault(); if (/^https?:/.test(h.dataset.href)) { location.href = h.dataset.href; return; } go(h.dataset.href); return; }
   const a = e.target.closest('[data-act]');
+  if (a && a.dataset.act === 'print') { window.print(); return; }
   if (a && a.dataset.act === 'logout') { await sb.auth.signOut(); S.profile = null; S.client = null; go('#/login'); }
 });
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList?.contains('tile')) { e.preventDefault(); e.target.click(); } if (e.key === 'Escape') closeModal(); });
 window.addEventListener('hashchange', route);
 sb.auth.onAuthStateChange((ev, session) => {
-  const had = !!S.session; S.session = session;
+  const had = !!S.session; S.session = session; SEC.reset();
   if (ev === 'PASSWORD_RECOVERY') { location.hash = '#/reset'; return; }
   if (ev === 'SIGNED_IN' && !had) { S.profile = null; route(); }
   if (ev === 'SIGNED_OUT') { S.profile = null; S.client = null; route(); }
+  if (ev === 'MFA_CHALLENGE_VERIFIED') { S.profile = null; route(); }
 });
+SEC.setCtx(secCtx());
 sb.auth.getSession().then(({ data }) => { S.session = data.session; route(); });
 })();

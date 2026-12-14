@@ -6,10 +6,11 @@
    appended. No office branding is added to these forms. */
 (() => {
 'use strict';
-const PDFLIB = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js';
-const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const BASE = new URL('.', (document.currentScript && document.currentScript.src) || location.href).href;
+// self-hosted copies (same files as the npm packages pdf-lib@1.17.1 and pdfjs-dist@3.11.174)
+const PDFLIB = new URL('vendor/pdf-lib.min.js', BASE).href;
+const PDFJS = new URL('vendor/pdf.min.js', BASE).href;
+const PDFJS_WORKER = new URL('vendor/pdf.worker.min.js', BASE).href;
 const FONT = 'Arial, "Noto Sans Hebrew", "Segoe UI", sans-serif';
 const INK = '#0b2a6b';
 
