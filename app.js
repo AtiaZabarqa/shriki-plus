@@ -3,8 +3,23 @@
    All permissions are enforced by the database (RLS + guarded functions). */
 (() => {
 'use strict';
-// never run inside someone else's frame (clickjacking)
-if (window.top !== window.self) { document.body.innerHTML = ''; try { window.top.location = window.self.location.href; } catch (e) { /* blocked */ } return; }
+// never run inside someone else's frame (clickjacking); the office's own sites (atia-shriki.com) may embed the app
+const OWN_SITE = /^https:\/\/([a-z0-9-]+\.)*atia-shriki\.com$/i;
+if (window.top !== window.self) {
+  let parents = [];
+  try { parents = location.ancestorOrigins ? [...location.ancestorOrigins] : []; } catch (e) { parents = []; }
+  if (!parents.length) { try { parents = [new URL(document.referrer).origin]; } catch (e) { parents = []; } }
+  if (!parents.length || !parents.every(o => OWN_SITE.test(o))) {
+    document.body.innerHTML = ''; try { window.top.location = window.self.location.href; } catch (e) { /* blocked */ } return;
+  }
+}
+// Content-Security-Policy for every screen except the card-payment page: SUMIT's payment script
+// talks to its own servers, so that page keeps the same open setup it always had.
+const CSP = "default-src 'self'; script-src 'self' https://app.sumit.co.il https://*.sumit.co.il; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://ugzpuuxgfzzzlhwyyhun.supabase.co; connect-src 'self' https://ugzpuuxgfzzzlhwyyhun.supabase.co wss://ugzpuuxgfzzzlhwyyhun.supabase.co https://*.sumit.co.il; worker-src 'self' blob:; frame-src https://*.sumit.co.il; form-action 'self' https://ugzpuuxgfzzzlhwyyhun.supabase.co; base-uri 'self'; object-src 'none'; upgrade-insecure-requests";
+const PAY_ROUTE = /^#\/pay\//;
+if (!PAY_ROUTE.test(location.hash)) { const m = document.createElement('meta'); m.httpEquiv = 'Content-Security-Policy'; m.content = CSP; document.head.prepend(m); }
+// a payment link opened from a screen that already has the policy: reload so it starts clean
+window.addEventListener('hashchange', () => { if (PAY_ROUTE.test(location.hash) && document.querySelector('meta[http-equiv="Content-Security-Policy"]')) location.reload(); });
 const CFG = window.SHRIKI_CONFIG;
 const SEC = window.ShrikiSecurity;
 const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
