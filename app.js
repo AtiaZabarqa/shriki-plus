@@ -105,8 +105,8 @@ function frame(solo) {
   const cur = location.hash.split('?')[0] || (a ? '#/office' : '#/biz');
   const isCur = h => cur === h || (h !== '#/office' && h !== '#/biz' && cur.startsWith(h));
   $('#rail').innerHTML = `<div class="logo">${LOGO}</div>` + items.map(([h, i, n]) => `<button data-href="${h}" ${isCur(h) ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`).join('') + `<div class="sp"></div><button data-act="logout">${ic('out')}יציאה</button>`;
-  const pills = a ? [['#/office', 'לוח בקרה'], ['#/office/files', 'הנהלת חשבונות'], ['#/office/filings', 'מעקב ביצוע'], ['#/office/fees', 'גביית שכ"ט'], ['#/office/sign', 'מסמכים לחתימה'], ['#/office/import', 'יבוא תיקים'], ['#/office/settings', 'הגדרות']]
-    : [['#/biz', 'העסק שלי'], ['#/biz/docs', 'מסמכים'], ['#/biz/customers', 'לקוחות'], ['#/biz/expenses', 'הוצאות'], ['#/biz/office', 'המשרד שלי']];
+  const pills = a ? [['#/office', 'לוח בקרה'], ['#/office/files', 'הנהלת חשבונות'], ['#/office/filings', 'מעקב ביצוע'], ['#/office/fees', 'גביית שכ"ט'], ['#/office/plans', 'מסלולים ומנויים'], ['#/office/sign', 'מסמכים לחתימה'], ['#/office/import', 'יבוא תיקים'], ['#/office/settings', 'הגדרות']]
+    : [['#/biz', 'העסק שלי'], ['#/biz/docs', 'מסמכים'], ['#/biz/customers', 'לקוחות'], ['#/biz/expenses', 'הוצאות'], ['#/biz/plan', 'המסלול שלי'], ['#/biz/office', 'המשרד שלי']];
   $('#top').innerHTML = pills.map(([h, n]) => `<button class="pill" data-href="${h}" ${isCur(h) ? 'aria-current="page"' : ''}>${n}</button>`).join('') + `<div class="sp"></div><span class="who">${esc(S.profile?.full_name || S.profile?.email || '')}${a ? ' · משרד' : ''}</span>`;
 }
 const view = h => { $('#view').innerHTML = `<main>${h}</main>`; window.scrollTo({ top: 0 }); };
@@ -744,6 +744,7 @@ const fnUrl = n => CFG.supabaseUrl + '/functions/v1/' + n;
 /* helpers handed to sign.js (digital signatures) */
 const secCtx = () => ({ sb, q, S, esc, view, authShell, openModal, closeModal, confirmBox, toast, fail, route });
 const signCtx = () => ({ sb, q, view, crumb, frame, openModal, closeModal, confirmBox, toast, fail, fdate, fnUrl, loadScript, go, route, params: S.params });
+const plansCtx = () => ({ sb, q, view, crumb, esc, money, fdate, today, openModal, closeModal, confirmBox, toast, fail, go, route, csv, params: S.params });
 const payLink = t => location.origin + location.pathname + '#/pay/' + t;
 async function sumitCall(body) {
   const { data, error } = await sb.functions.invoke('sumit', { body });
@@ -841,7 +842,7 @@ async function pagePay(token) {
   frame(true);
   const p = S.params;
   const shell = (inner, once) => { $('#view').innerHTML = `<div class="auth"><div class="art"><svg width="60" height="70" viewBox="24 18 60 72" aria-hidden="true"><rect x="34" y="22" width="46" height="56" rx="7" fill="#7fd3ff"/><rect x="28" y="30" width="46" height="56" rx="7" fill="#fff"/><path d="M38 46 H64 M38 56 H64 M48 66 H64" stroke="#1453e6" stroke-width="4" stroke-linecap="round"/></svg><h1>${once ? 'תשלום מאובטח<br>בכרטיס אשראי' : 'הוראת קבע<br>בכרטיס אשראי'}</h1><ul>${(once ? ['התשלום מתבצע דרך חברת הסליקה SUMIT', 'פרטי הכרטיס לא נשמרים במשרד', 'חשבונית מס/קבלה נשלחת מיד אחרי התשלום', 'לשאלות אפשר לפנות למשרד'] : ['הכרטיס נשמר אצל חברת הסליקה SUMIT בלבד', 'החיוב מתבצע אוטומטית כל חודש ביום שנקבע', 'חשבונית מס/קבלה נשלחת אחרי כל חיוב', 'אפשר לבטל בכל עת מול המשרד']).map((b, i) => `<li><b>${i + 1}</b>${esc(b)}</li>`).join('')}</ul><p style="opacity:.8;margin:0">${esc(CFG.officeName)}</p></div><div class="form"><div class="box">${inner}</div></div></div>`; };
-  if (p.r === 'ok') return shell(`<h2 style="font-size:26px">תודה!</h2><p style="margin-top:10px">${p.m === 'paid' ? 'התשלום התקבל בהצלחה. חשבונית מס/קבלה נשלחת אליך.' : p.m === 'card' ? 'הכרטיס עודכן בהצלחה. החיובים יתבצעו אוטומטית, וחשבונית מס/קבלה תישלח אחרי כל חיוב.' : 'הוראת הקבע נקלטה בהצלחה. החיובים יתבצעו אוטומטית, וחשבונית מס/קבלה תישלח אחרי כל חיוב.'}</p><p class="note">אפשר לסגור את הדף.</p>`, p.m === 'paid');
+  if (p.r === 'ok') return shell(`<h2 style="font-size:26px">תודה!</h2><p style="margin-top:10px">${p.m === 'paid' ? 'התשלום התקבל בהצלחה. חשבונית מס/קבלה נשלחת אליך.' : p.m === 'card' ? 'הכרטיס עודכן בהצלחה. החיובים יתבצעו אוטומטית, וחשבונית מס/קבלה תישלח אחרי כל חיוב.' : 'הוראת הקבע נקלטה בהצלחה. החיובים יתבצעו אוטומטית, וחשבונית מס/קבלה תישלח אחרי כל חיוב.'}</p><p class="note">אפשר לסגור את הדף.</p>${S.session ? '<a class="btn" href="./">חזרה לשריקי+</a>' : ''}`, p.m === 'paid');
   let info;
   try { const res = await fetch(fnUrl('sumit-enroll') + '?t=' + encodeURIComponent(token || '')); info = await res.json(); if (!res.ok) throw new Error(info.error || 'הקישור לא נמצא'); }
   catch (e) { return shell(`<h2 style="font-size:24px">הקישור לא תקין</h2><p class="note">${esc(e.message)}. כדאי לפנות למשרד.</p>`); }
@@ -1052,6 +1053,7 @@ async function route() {
       if (r[1] === 'standing') return await officeStanding();
       if (r[1] === 'paylinks') return await officePayLinks();
       if (r[1] === 'sign') return await window.ShrikiSign.office(signCtx());
+      if (r[1] === 'plans') return await window.ShrikiPlans.office(plansCtx());
       if (r[1] === 'opening') return await officeOpening();
       if (r[1] === 'settings') return await officeSettings();
       return go('#/office');
@@ -1059,12 +1061,15 @@ async function route() {
     if (r[0] !== 'biz') return go('#/biz');
     frame();
     const c = S.client, s = S.settings;
-    if (!r[1]) return await bizHome();
+    const dp = await window.ShrikiPlans.state(plansCtx());
+    if (dp?.blocked && !['plan', 'docs', 'doc', 'office'].includes(r[1])) return window.ShrikiPlans.blocked(plansCtx(), dp);
+    if (!r[1]) { await bizHome(); return window.ShrikiPlans.banner(plansCtx(), dp); }
     if (r[1] === 'docs') { view(crumb('מסמכים', 'כל המסמכים שהפקת', '#/biz') + await docsList(c.id, s, '#/biz')); return bindDocFilter('#/biz'); }
     if (r[1] === 'new') { if (!s.client_can_issue) return view(crumb('הפקת מסמכים אינה פעילה', 'פנו למשרד', '#/biz')); return await docEditor(c.id, s, '#/biz', '#/biz/docs'); }
     if (r[1] === 'doc') return await docView(c.id, s, '#/biz', r[2], '#/biz/docs');
     if (r[1] === 'customers') return await customersPage(c.id, '#/biz');
     if (r[1] === 'expenses') return await bizExpenses();
+    if (r[1] === 'plan') return await window.ShrikiPlans.client(plansCtx(), dp);
     if (r[1] === 'office') return await bizOffice();
     if (r[1] === 'settings') return await settingsForm(c.id, s, false, '#/biz');
     return go('#/biz');
