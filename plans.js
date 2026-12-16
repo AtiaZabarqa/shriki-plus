@@ -1,4 +1,4 @@
-/* שריקי+ — מסלולי מנוי להפקת מסמכים
+/* שריקי פלוס — מסלולי מנוי להפקת מסמכים
    Client screen: #/biz/plan. Office screen: #/office/plans.
    Rules (counting, prices, monthly charges, blocking) live in the database: docplan_* functions. */
 (() => {
@@ -50,7 +50,7 @@ function blocked(X, me) {
 }
 function banner(X, me) {
   if (!me || me.blocked || !me.dues.length) return;
-  document.querySelector('#view main').insertAdjacentHTML('afterbegin', `<div class="alert row" style="margin-bottom:16px"><span class="grow">מנוי שריקי+: ${X.money(owed(me))} לתשלום עד ${X.fdate(me.dues[0].pay_by)}</span><button class="btn s" data-pay>תשלום</button></div>`);
+  document.querySelector('#view main').insertAdjacentHTML('afterbegin', `<div class="alert row" style="margin-bottom:16px"><span class="grow">מנוי שריקי פלוס: ${X.money(owed(me))} לתשלום עד ${X.fdate(me.dues[0].pay_by)}</span><button class="btn s" data-pay>תשלום</button></div>`);
   bindPay(X);
 }
 

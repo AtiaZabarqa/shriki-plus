@@ -1,4 +1,4 @@
-/* שריקי+ — טפסים רשמיים לחתימה (טופס 18, בקשה לפריסת חוב)
+/* שריקי פלוס — טפסים רשמיים לחתימה (טופס 18, בקשה לפריסת חוב)
    The original PDF stays untouched: text is drawn on it as high-resolution images
    (the browser shapes the Hebrew, so it prints correctly everywhere), check marks as
    vector lines, and the form fields are removed. The signature line stays empty for

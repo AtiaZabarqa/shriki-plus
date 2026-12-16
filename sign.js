@@ -1,4 +1,4 @@
-/* שריקי+ — מסמכים לחתימה דיגיטלית
+/* שריקי פלוס — מסמכים לחתימה דיגיטלית
    Office creates a signing request (sign_requests), the client signs on a public
    token page (#/sign/<token>), the PDF is generated in the browser and stored by the
    sign-doc edge function in the private sign-docs bucket. */

@@ -1,11 +1,11 @@
-/* שריקי+ — גיבוי מלא להורדה (הגדרות המשרד)
+/* שריקי פלוס — גיבוי מלא להורדה (הגדרות המשרד)
    Everything the signed-in office user may read, as one ZIP: data.xlsx, data/<table>.json, files/<bucket>/...
    Runs in the browser under the normal permissions. A new database table must be added to TABLES. */
 (() => {
 'use strict';
 // table, sheet name, primary key (stable order for paging)
 const TABLES = [['clients', 'לקוחות', 'id'], ['acc_documents', 'מסמכים', 'id'], ['acc_expenses', 'הוצאות', 'id'], ['acc_contacts', 'אנשי קשר', 'id'], ['acc_settings', 'הגדרות עסקים', 'client_id'],
-  ['acc_accounts', 'חשבונות', 'id'], ['acc_journal', 'פקודות יומן', 'id'], ['acc_payroll', 'שכר', 'id'], ['acc_filings', 'דיווחים', 'id'],
+  ['acc_accounts', 'חשבונות', 'id'], ['acc_journal', 'פקודות יומן', 'id'], ['acc_entries', 'תנועות בספרים', 'entry_no'], ['acc_payroll', 'שכר', 'id'], ['acc_filings', 'דיווחים', 'id'],
   ['ar_client_tax', 'דוח שנתי - לקוחות', 'client_id'], ['ar_children', 'דוח שנתי - ילדים', 'id'], ['ar_years', 'דוח שנתי - שנים', 'id'], ['ar_year_history', 'דוח שנתי - היסטוריה', 'id'],
   ['ar_client_submissions', 'דוח שנתי - טפסי לקוח', 'id'], ['ar_client_files', 'דוח שנתי - קבצי לקוח', 'id'], ['ar_attachments', 'דוח שנתי - צרופות', 'id'], ['ar_upload_links', 'דוח שנתי - קישורים', 'token'], ['ar_params', 'דוח שנתי - פרמטרים', 'year'], ['ar_settings', 'דוח שנתי - הגדרות', 'key'],
   ['office_fees', 'גביית שכט', 'id'], ['office_fee_plans', 'שכט חודשי', 'client_id'], ['office_pay_links', 'קישורי תשלום', 'id'], ['office_standing_orders', 'הוראות קבע', 'id'], ['office_sumit_payments', 'תשלומי SUMIT', 'sumit_payment_id'], ['debt_installment_requests', 'בקשות פריסה', 'id'],
@@ -14,6 +14,8 @@ const TABLES = [['clients', 'לקוחות', 'id'], ['acc_documents', 'מסמכי
   ['sign_requests', 'חתימות', 'id'], ['profiles', 'משתמשים', 'id'], ['office_settings', 'הגדרות המשרד', 'key'], ['audit_logs', 'יומן פעולות', 'id']];
 const BUCKETS = ['acc-files', 'ar-docs', 'sign-docs'];
 const PAGE = 1000;
+// what a business may back up by itself: its own records only
+const OWN = ['clients', 'acc_documents', 'acc_expenses', 'acc_contacts', 'acc_settings', 'acc_accounts', 'acc_entries', 'audit_logs'];
 
 /* ---------- small ZIP writer (no compression; PDFs and images are already compressed) ---------- */
 const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
@@ -39,9 +41,10 @@ function zip(files) {
 }
 
 async function readTable(sb, t, pk) {
+  const by = x => t === 'acc_entries' ? x.order('client_id').order('entry_no').order('line_no') : x.order(pk);
   const rows = []; let total = null;
   for (;;) {
-    const { data, error, count } = await sb.from(t).select('*', { count: 'exact' }).order(pk).range(rows.length, rows.length + PAGE - 1);
+    const { data, error, count } = await by(sb.from(t).select('*', { count: 'exact' })).range(rows.length, rows.length + PAGE - 1);
     if (error) throw new Error(`קריאת ${t} נכשלה: ${error.message}`);
     total = count ?? total; rows.push(...data);
     if (!data.length || (total != null && rows.length >= total) || (total == null && data.length < PAGE)) break;
@@ -60,16 +63,17 @@ async function listFiles(sb, bucket, dir = '') {
 }
 const cell = v => v == null ? '' : typeof v === 'object' ? JSON.stringify(v).slice(0, 32000) : typeof v === 'string' ? v.slice(0, 32000) : v;
 
-async function build(sb, step) {
+async function build(sb, step, own) {
+  const TT = own ? TABLES.filter(x => OWN.includes(x[0])) : TABLES;
   const files = [], counts = [], missing = [], wb = window.XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] };
-  for (let i = 0; i < TABLES.length; i++) {
-    const [t, title, pk] = TABLES[i]; step(`קורא נתונים ${i + 1} מתוך ${TABLES.length}`);
+  for (let i = 0; i < TT.length; i++) {
+    const [t, title, pk] = TT[i]; step(`קורא נתונים ${i + 1} מתוך ${TT.length}`);
     const rows = await readTable(sb, t, pk); counts.push([title, t, rows.length]);
     files.push([`data/${t}.json`, JSON.stringify(rows, null, 1)]);
     const keys = rows.length ? Object.keys(rows[0]) : ['אין נתונים'];
     window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet([keys, ...rows.map(r => keys.map(k => cell(r[k])))]), title);
   }
-  const list = []; for (const b of BUCKETS) list.push(...await listFiles(sb, b));
+  const list = []; if (own) list.push(...await listFiles(sb, 'acc-files', own)); else for (const b of BUCKETS) list.push(...await listFiles(sb, b));
   for (let i = 0; i < list.length; i++) {
     const [b, p] = list[i]; step(`מוריד קבצים ${i + 1} מתוך ${list.length}`);
     const { data, error } = await sb.storage.from(b).download(p);
@@ -77,28 +81,36 @@ async function build(sb, step) {
   }
   step('אורז את הקובץ');
   files.unshift(['data.xlsx', new Uint8Array(window.XLSX.write(wb, { type: 'array', bookType: 'xlsx' }))]);
-  files.unshift(['README.txt', '﻿' + [`גיבוי שריקי+ · ${new Date().toLocaleString('he-IL')}`, '', 'data.xlsx - כל הנתונים לצפייה באקסל', 'data - הנתונים המלאים לשחזור', 'files - הקבצים שהועלו', '',
+  files.unshift(['README.txt', '﻿' + [`גיבוי שריקי פלוס · ${new Date().toLocaleString('he-IL')}`, '', 'data.xlsx - כל הנתונים לצפייה באקסל', 'data - הנתונים המלאים לשחזור', 'files - הקבצים שהועלו', '',
     'לא כלול: סיסמאות, ועסקים שלא אישרו למשרד גישה לנתונים שלהם.', '', ...counts.map(c => `${c[0]} (${c[1]}): ${c[2]}`), `קבצים: ${list.length - missing.length} מתוך ${list.length}`, ...(missing.length ? ['', 'קבצים שלא ירדו:', ...missing] : [])].join('\r\n')]);
   return { blob: zip(files), missing, total: counts.reduce((a, c) => a + c[2], 0), got: list.length - missing.length };
 }
 
-function card(sel, X) {
+const KEY = own => 'shriki-backup-' + own;
+const readLast = async ({ sb, q }, own) => { if (own) { try { return localStorage.getItem(KEY(own)); } catch (e) { return null; } } return (await q(sb.from('office_settings').select('value').eq('key', 'last_backup_at').maybeSingle()))?.value; };
+// section 25(f): a backup in the first week of every quarter
+async function remind(X, href, own) {
+  const d = new Date(); if (d.getMonth() % 3 || d.getDate() > 7) return;
+  const v = await readLast(X, own).catch(() => null), c = document.querySelector('#view .crumb'); if (!c || v && new Date(v) >= new Date(d.getFullYear(), d.getMonth(), 1)) return;
+  c.insertAdjacentHTML('afterend', `<div class="alert">השבוע הראשון ברבעון: יש לגבות את מערכת החשבונות ולשמור את הגיבוי במקום נפרד, בישראל. <a href="${href}">לגיבוי</a></div>`);
+}
+function card(sel, X, own) {
   const { sb, q, toast, fail, confirmBox } = X, box = document.querySelector(sel); if (!box) return;
-  box.innerHTML = '<div class="card" style="margin-top:14px"><h3>גיבוי למחשב</h3><p>קובץ אחד עם כל הנתונים באקסל וכל הקבצים שהועלו. כדאי להוריד פעם בשבוע ולשמור במקום בטוח.</p><p class="note" id="bkl"></p><div class="row" style="margin-top:12px"><button class="btn" id="bkb">הורדת גיבוי מלא</button></div><p class="note">לא כלול: סיסמאות, ועסקים שלא אישרו למשרד גישה.</p></div>';
+  box.innerHTML = '<div class="card" style="margin-top:14px"><h3>גיבוי למחשב</h3><p>קובץ אחד עם כל הנתונים באקסל וכל הקבצים שהועלו. כדאי להוריד פעם בשבוע ולשמור במקום בטוח.</p><p class="note" id="bkl"></p><div class="row" style="margin-top:12px"><button class="btn" id="bkb">הורדת גיבוי מלא</button></div><p class="note">בשבוע הראשון של כל רבעון חובה לגבות, ולשמור את הגיבוי בישראל במקום נפרד.' + (own ? '' : ' לא כלול: סיסמאות, ועסקים שלא אישרו למשרד גישה.') + '</p></div>';
   const last = box.querySelector('#bkl'), b = box.querySelector('#bkb');
   const show = v => { last.textContent = v ? 'גיבוי אחרון: ' + new Date(v).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }) : 'עדיין לא הורד גיבוי'; };
-  q(sb.from('office_settings').select('value').eq('key', 'last_backup_at').maybeSingle()).then(r => show(r?.value)).catch(() => { });
+  readLast(X, own).then(show).catch(() => { });
   b.onclick = async () => {
-    if (!await confirmBox('הורדת גיבוי מלא', 'הקובץ כולל פרטים אישיים וכספיים של כל הלקוחות והוא לא מוגן בסיסמה. להוריד למכשיר הזה?', 'הורדה')) return;
+    if (!await confirmBox('הורדת גיבוי מלא', `הקובץ כולל פרטים אישיים וכספיים${own ? '' : ' של כל הלקוחות'} והוא לא מוגן בסיסמה. להוריד למכשיר הזה?`, 'הורדה')) return;
     b.disabled = true;
     try {
-      const r = await build(sb, t => { b.textContent = t + '…'; }), d = new Date(), p = n => String(n).padStart(2, '0');
+      const r = await build(sb, t => { b.textContent = t + '…'; }, own), d = new Date(), p = n => String(n).padStart(2, '0');
       const a = document.createElement('a'); a.href = URL.createObjectURL(r.blob); a.download = `shriki-backup-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.zip`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
       if (r.missing.length) toast(`הגיבוי ירד, אבל ${r.missing.length} קבצים חסרים. הרשימה ב-README`, true);
-      else { const now = d.toISOString(); toast(`הגיבוי ירד: ${r.total} רשומות ו-${r.got} קבצים`); show(now); q(sb.from('office_settings').upsert({ key: 'last_backup_at', value: now })).catch(() => { }); }
+      else { const now = d.toISOString(); toast(`הגיבוי ירד: ${r.total} רשומות ו-${r.got} קבצים`); show(now); if (own) { try { localStorage.setItem(KEY(own), now); } catch (e) { } } else q(sb.from('office_settings').upsert({ key: 'last_backup_at', value: now })).catch(() => { }); }
     } catch (e) { fail(e); }
     b.disabled = false; b.textContent = 'הורדת גיבוי מלא';
   };
 }
-window.ShrikiBackup = { card };
+window.ShrikiBackup = { card, remind };
 })();

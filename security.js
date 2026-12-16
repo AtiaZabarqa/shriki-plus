@@ -1,4 +1,4 @@
-/* שריקי+ — אבטחת כניסה: אימות דו-שלבי (TOTP), ניתוק אחרי חוסר פעילות, יומן פעילות.
+/* שריקי פלוס — אבטחת כניסה: אימות דו-שלבי (TOTP), ניתוק אחרי חוסר פעילות, יומן פעילות.
    The database enforces the rules (mfa_ok / is_admin require aal2 when a code is set up);
    this file only guides the user through the screens. */
 (() => {
@@ -41,7 +41,7 @@ function codeInput(id) {
 
 /* login step 2 */
 async function pageChallenge() {
-  X.authShell(`<h2 style="font-size:26px">אימות דו-שלבי</h2><p class="note" style="margin:6px 0 18px">פתחו את אפליקציית האימות (Google Authenticator, Microsoft Authenticator וכו׳) והזינו את הקוד של שריקי+.</p>
+  X.authShell(`<h2 style="font-size:26px">אימות דו-שלבי</h2><p class="note" style="margin:6px 0 18px">פתחו את אפליקציית האימות (Google Authenticator, Microsoft Authenticator וכו׳) והזינו את הקוד של שריקי פלוס.</p>
    <form id="mfaf">${codeInput('mfac')}<button class="btn" style="width:100%;margin-top:16px">אימות</button></form>
    <div class="row" style="justify-content:space-between;margin-top:14px"><a href="#" id="mfaout">יציאה</a></div>`);
   setTimeout(() => document.getElementById('mfac')?.focus(), 50);
@@ -62,7 +62,7 @@ async function pageChallenge() {
 async function pageEnroll(forced) {
   // clear half-finished attempts, otherwise a new enrolment is refused
   try { const { data } = await X.sb.auth.mfa.listFactors(); for (const f of (data?.all || []).filter(f => f.status !== 'verified')) await X.sb.auth.mfa.unenroll({ factorId: f.id }); } catch (e) { /* ignore */ }
-  const { data, error } = await X.sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'שריקי+ ' + new Date().toISOString().slice(0, 10) });
+  const { data, error } = await X.sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'שריקי פלוס ' + new Date().toISOString().slice(0, 10) });
   if (error) return X.fail(error);
   // the QR arrives as "data:image/svg+xml;utf-8,<svg…>" with raw markup; re-encode it so every browser shows it
   let qr = String(data.totp.qr_code || '');
