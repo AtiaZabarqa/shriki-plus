@@ -22,6 +22,8 @@ if (!PAY_ROUTE.test(location.hash)) { const m = document.createElement('meta'); 
 window.addEventListener('hashchange', () => { if (PAY_ROUTE.test(location.hash) && document.querySelector('meta[http-equiv="Content-Security-Policy"]')) location.reload(); });
 const CFG = window.SHRIKI_CONFIG;
 const SEC = window.ShrikiSecurity;
+// what an email link brought us here for; read before the auth client clears the address
+const LINK = { recovery: /[#&]type=recovery/.test(location.hash), error: /[#&?]error(_code)?=/.test(location.hash) };
 const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
 
 /* ---------- helpers ---------- */
@@ -137,9 +139,11 @@ async function loadMe() {
 }
 const loadSettings = cid => q(sb.from('acc_settings').select('*').eq('client_id', cid).maybeSingle());
 const loadClient = cid => q(sb.from('clients').select('*').eq('id', cid).maybeSingle());
-const loadDocs = (cid, year) => { let x = sb.from('acc_documents').select('*').eq('client_id', cid).order('doc_date', { ascending: false }).order('number', { ascending: false }); if (year) x = x.gte('doc_date', `${year}-01-01`).lte('doc_date', `${year}-12-31`); return q(x.limit(2000)); };
+// the API returns at most 1,000 rows at a time: read on until everything is in
+async function loadAll(make) { const out = []; for (;;) { const part = await q(make().range(out.length, out.length + 999)); out.push(...part); if (part.length < 1000) return out; } }
+const loadDocs = (cid, year) => loadAll(() => { let x = sb.from('acc_documents').select('*').eq('client_id', cid).order('doc_date', { ascending: false }).order('number', { ascending: false }).order('id'); if (year) x = x.gte('doc_date', `${year}-01-01`).lte('doc_date', `${year}-12-31`); return x; });
 const loadContacts = (cid, kind) => q(sb.from('acc_contacts').select('*').eq('client_id', cid).eq('kind', kind).order('name'));
-const loadExpenses = (cid, status) => { let x = sb.from('acc_expenses').select('*').eq('client_id', cid).order('exp_date', { ascending: false }); if (status) x = x.eq('status', status); return q(x.limit(2000)); };
+const loadExpenses = (cid, status) => loadAll(() => { let x = sb.from('acc_expenses').select('*').eq('client_id', cid).order('exp_date', { ascending: false }).order('id'); if (status) x = x.eq('status', status); return x; });
 const loadCats = cid => q(sb.from('acc_accounts').select('*').eq('is_expense_category', true).or(`client_id.is.null,client_id.eq.${cid}`).order('sort'));
 const signed = async path => { if (!path) return null; const { data } = await sb.storage.from('acc-files').createSignedUrl(path, 3600); return data?.signedUrl || null; };
 
@@ -210,15 +214,14 @@ function pageLogin() {
   };
   $('#forgot').onclick = async e => {
     e.preventDefault(); const em = $('#lf [name=email]').value.trim(); if (!em) return toast('הזינו קודם את כתובת הדוא"ל', true);
-    const { error } = await sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname + '#/reset' });
+    const { error } = await sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname });
     error ? fail(error) : toast('שלחנו קישור לאיפוס סיסמה למייל');
   };
 }
 function pageReset() {
   authShell(`<h2 style="font-size:26px">סיסמה חדשה</h2><form id="rf" style="margin-top:16px"><label class="f">סיסמה חדשה (לפחות 8 תווים)<input name="p" type="password" minlength="8" required></label><button class="btn" style="width:100%;margin-top:16px">שמירה</button></form>`);
-  $('#rf').onsubmit = async e => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: new FormData(e.target).get('p') }); if (error) return fail(error); toast('הסיסמה עודכנה'); go('#/'); };
+  $('#rf').onsubmit = async e => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: new FormData(e.target).get('p') }); if (error) return fail(error); LINK.recovery = false; toast('הסיסמה עודכנה'); go('#/'); };
 }
-const PENDING = 'shriki.pendingBusiness';
 let J = { step: 1, consent: true };
 function pageJoin() {
   if (S.session && !J.fromSession) { J.step = 2; J.fromSession = true; }
@@ -233,9 +236,11 @@ function pageJoin() {
     <p style="margin:10px 0 0;font-weight:600">באישור, המשרד יוכל:</p><ul><li>לראות את המסמכים וההוצאות שלך</li><li>לנהל עבורך את הנהלת החשבונות</li><li>להכין את הדיווחים לרשויות</li></ul>
     <label class="switch"><input type="checkbox" id="jc" ${J.consent ? 'checked' : ''}> אני מאשר/ת למשרד גישה לנתוני העסק שלי</label><p class="note">אפשר לשנות בכל רגע תחת "המשרד שלי".</p></div>
     <div class="row" style="margin-top:16px"><button type="button" class="btn g" data-jstep="2">חזרה</button><button class="btn grow" id="jdone">פתיחת החשבון</button></div>`;
-  if (J.step === 'mail') f = `<div style="text-align:center"><h2 style="font-size:26px">כמעט סיימנו</h2><p style="font-size:16px">שלחנו מייל אישור אל <b>${esc(J.email)}</b>.<br>לחצו על הקישור במייל, ואז היכנסו עם הסיסמה שבחרתם. העסק ייפתח אוטומטית.</p><a class="btn" href="#/login">למסך הכניסה</a></div>`;
+  if (J.step === 'mail') f = `<div style="text-align:center"><h2 style="font-size:26px">כמעט סיימנו</h2><p style="font-size:16px">שלחנו מייל אישור אל <b>${esc(J.email)}</b>.<br>לחצו על הקישור במייל, והעסק ייפתח אוטומטית.</p><div class="row" style="justify-content:center"><a class="btn" href="#/login">למסך הכניסה</a><button class="btn g" id="jre">שליחה חוזרת</button></div><p class="note">לא הגיע? כדאי לבדוק גם בספאם.</p></div>`;
   authShell(f);
   document.querySelectorAll('[data-jstep]').forEach(b => b.onclick = () => { J.step = +b.dataset.jstep; pageJoin(); });
+  const jre = $('#jre');
+  if (jre) jre.onclick = async () => { jre.disabled = true; const { error } = await sb.auth.resend({ type: 'signup', email: J.email.trim(), options: { emailRedirectTo: location.origin + location.pathname } }); jre.disabled = false; error ? fail(error) : toast('נשלח שוב'); };
   const jf = $('#jf');
   if (jf) jf.onsubmit = e => { e.preventDefault(); Object.assign(J, Object.fromEntries(new FormData(jf))); J.step++; pageJoin(); };
   const done = $('#jdone');
@@ -244,13 +249,13 @@ function pageJoin() {
     const biz = { business_name: J.business_name, entity_type: J.entity_type, business_id: J.business_id || '', full_name: J.full_name || S.profile?.full_name || '', phone: J.phone || '', office_access: J.consent };
     try {
       if (!S.session) {
-        const { data, error } = await sb.auth.signUp({ email: J.email.trim(), password: J.password, options: { data: { full_name: J.full_name }, emailRedirectTo: location.origin + location.pathname + '#/login' } });
+        const { data, error } = await sb.auth.signUp({ email: J.email.trim(), password: J.password, options: { data: { full_name: J.full_name, pending_business: biz }, emailRedirectTo: location.origin + location.pathname } });
         if (error) throw error;
-        if (!data.session) { localStorage.setItem(PENDING, JSON.stringify(biz)); J.step = 'mail'; J.password = ''; return pageJoin(); }
+        if (!data.session) { J.step = 'mail'; J.password = ''; return pageJoin(); }
         S.session = data.session;
       }
       await q(sb.rpc('acc_register_business', { p: biz }));
-      localStorage.removeItem(PENDING); J = { step: 1, consent: true };
+      J = { step: 1, consent: true };
       await loadMe(); toast('החשבון נפתח'); go('#/biz');
     } catch (e) { done.disabled = false; fail(e); }
   };
@@ -272,6 +277,7 @@ async function bizHome() {
   frame();
   view(crumb(s.legal_name || c.business_name, `${esc(ENT[s.entity_type])} · ${esc(s.tax_id || '')}`) +
     pillsRow(allowed(s.entity_type).map(t => [DT[t], '#/biz/new?type=' + t]).concat([['לקוח/ה', '#/biz/customers?new=1'], ['העלאת הוצאה', '#/biz/expenses']])) +
+    `<form id="hs" role="search" class="row" style="margin-bottom:18px;flex-wrap:nowrap"><input name="q" type="search" placeholder="חיפוש חשבונית" aria-label="חיפוש חשבונית" style="font-size:17px;padding:13px 14px;flex:1"><button class="btn">חיפוש</button></form>` +
     `<div class="k4" style="margin-bottom:22px"><div class="card kpi"><small>מסמכים שהפקתי החודש</small><b>${mDocs.length}</b></div><div class="card kpi"><small>סכום המסמכים החודש</small><b>${money(mDocs.filter(d => d.doc_type !== 'quote').reduce((a, d) => a + (d.doc_type === 'credit' ? -1 : 1) * +d.total, 0))}</b><em>כולל מע"מ</em></div><div class="card kpi"><small>יתרות פתוחות מלקוחות</small><b>${money(openSum)}</b></div><div class="card kpi"><small>הוצאות שהעליתי החודש</small><b>${mExp.length}</b><em>${pend} ממתינות למשרד</em></div></div>
     <div class="sect"><h2>מודולים</h2></div>` +
     tiles([['docs', 'מסמכים', '#/biz/docs', 'חשבוניות וקבלות'], ['customers', 'לקוחות', '#/biz/customers'], ['income', 'הכנסות', '#/biz/docs'], ['expenses', 'הוצאות', '#/biz/expenses', null, pend || null], ['suppliers', 'ספקים', '#/biz/expenses'], ['office', 'המשרד שלי', '#/biz/office', c.office_access ? 'מחובר' : 'לא מחובר'], ['settings', 'הגדרות העסק', '#/biz/settings']]) +
@@ -280,18 +286,35 @@ async function bizHome() {
 }
 
 /* ---- documents list (shared biz + office) ---- */
+const docKey = v => String(v ?? '').toLowerCase().replace(/["'׳״,₪]/g, '');
+const docText = d => docKey([d.number, DT[d.doc_type], d.customer?.name, d.customer?.tax_id, d.customer?.phone, d.customer?.email, fdate(d.doc_date), +d.total, (+d.total).toFixed(2), +d.net, d.allocation_number, d.notes, ...(d.lines || []).map(l => l.description), ...(d.payments || []).map(p => p.ref)].join(' | '));
+let DOCS = null;
 async function docsList(cid, s, base) {
-  const p = S.params, y = +(p.year || new Date().getFullYear());
-  const docs = await loadDocs(cid, null);
-  const list = docs.filter(d => d.doc_date.startsWith(String(y)) && (!p.t || d.doc_type === p.t) && (!p.q || (d.customer?.name + ' ' + d.number).includes(p.q)));
-  const years = [...new Set([new Date().getFullYear(), ...docs.map(d => +d.doc_date.slice(0, 4))])].sort((a, b) => b - a);
+  const docs = await loadDocs(cid, null); DOCS = { docs, s, base, n: 50, text: new Map(docs.map(d => [d.id, docText(d)])) };
+  const p = S.params, y = new Date().getFullYear(), years = [...new Set([y, ...docs.map(d => +d.doc_date.slice(0, 4))])].sort((a, b) => b - a);
+  const opt = (v, l, cur) => `<option value="${v}" ${String(cur || '') === String(v) ? 'selected' : ''}>${l}</option>`;
   return `<div class="row" style="margin-bottom:14px">${allowed(s.entity_type).slice(0, 3).map((t, i) => `<button class="btn ${i ? 'o' : ''}" data-href="${base}/new?type=${t}">+ ${DT[t]}</button>`).join('')}</div>
-  <form class="row" id="df" style="margin-bottom:14px"><select name="t" style="width:auto"><option value="">כל הסוגים</option>${allowed(s.entity_type).map(t => `<option value="${t}" ${p.t === t ? 'selected' : ''}>${DT[t]}</option>`).join('')}</select><select name="year" style="width:auto">${years.map(x => `<option ${x === y ? 'selected' : ''}>${x}</option>`).join('')}</select><input name="q" placeholder="חיפוש לקוח או מספר" value="${esc(p.q || '')}" style="max-width:260px"><button class="btn g">סינון</button></form>
-  <div class="card" style="padding:6px 10px">${list.length ? `<table class="stack"><thead><tr><th>מספר</th><th>סוג</th><th>תאריך</th><th>לקוח</th><th class="n">סכום</th><th>סטטוס</th></tr></thead><tbody>${list.map(d => { const st = docStatus(d, docs); return `<tr class="click" data-href="${base}/doc/${d.id}"><td><b>${esc(d.number)}</b></td><td>${esc(DT[d.doc_type])}</td><td>${fdate(d.doc_date)}</td><td>${esc(d.customer?.name)}${needAlloc(d, s) ? ' <span class="tag bad">חסר מס׳ הקצאה</span>' : ''}</td><td class="n">${money(d.total)}</td><td><span class="tag ${st[1]}">${esc(st[0])}</span></td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">עדיין אין מסמכים בסינון זה.</div>'}</div>`;
+  <form id="df" role="search" style="margin-bottom:14px"><input name="q" type="search" autocomplete="off" placeholder="לקוח, מספר, סכום או תאריך" aria-label="חיפוש מסמך" value="${esc(p.q || '')}" style="font-size:17px;padding:13px 14px;width:100%"><div class="row" style="margin-top:10px"><select name="t" aria-label="סוג מסמך" style="width:auto">${opt('', 'כל הסוגים', p.t)}${allowed(s.entity_type).map(t => opt(t, DT[t], p.t)).join('')}</select><select name="year" aria-label="תקופה" style="width:auto">${opt('', 'כל התקופות', p.year)}${opt('month', 'החודש', p.year)}${years.map(x => opt(x, x, p.year)).join('')}</select><select name="st" aria-label="סטטוס" style="width:auto">${opt('', 'כל הסטטוסים', p.st)}${opt('open', 'לא שולמו', p.st)}${opt('cancelled', 'מבוטלים', p.st)}</select><button type="button" class="btn g" id="dfx">ייצוא לאקסל</button></div></form>
+  <p class="note" id="dfn" role="status" style="margin:0 4px 8px"></p><div class="card" style="padding:6px 10px" id="dfl"></div>`;
 }
-function bindDocFilter(base) { const f = $('#df'); if (f) f.onsubmit = e => { e.preventDefault(); const p = new URLSearchParams([...new FormData(f)].filter(([, v]) => v)); go(base + '/docs' + (p.toString() ? '?' + p : '')); }; }
-
-/* ---- document editor (shared) ---- */
+function bindDocFilter() {
+  const { docs, s, base, text } = DOCS, f = $('#df'); let list = [];
+  const draw = () => {
+    const words = docKey(f.q.value).split(/\s+/).filter(Boolean), y = f.year.value === 'month' ? today().slice(0, 7) : f.year.value;
+    list = docs.filter(d => (!f.t.value || d.doc_type === f.t.value) && d.doc_date.startsWith(y) && words.every(w => text.get(d.id).includes(w))
+      && (!f.st.value || (f.st.value === 'cancelled' ? d.status === 'cancelled' : ['invoice', 'payment_request'].includes(d.doc_type) && d.status === 'issued' && remaining(d, docs) > 0.009)));
+    $('#dfn').textContent = docs.length ? (list.length === 1 ? 'נמצא מסמך אחד' : `נמצאו ${list.length} מסמכים`) + (list.length < docs.length ? ` מתוך ${docs.length}` : '') : '';
+    $('#dfx').disabled = !list.length;
+    $('#dfl').innerHTML = list.length ? `<table class="stack"><thead><tr><th>מספר</th><th>סוג</th><th>תאריך</th><th>לקוח</th><th class="n">סכום</th><th>סטטוס</th></tr></thead><tbody>${list.slice(0, DOCS.n).map(d => { const st = docStatus(d, docs); return `<tr class="click" data-href="${base}/doc/${d.id}"><td data-l="מספר"><b>${esc(d.number)}</b></td><td data-l="סוג">${esc(DT[d.doc_type])}</td><td data-l="תאריך">${fdate(d.doc_date)}</td><td data-l="לקוח">${esc(d.customer?.name)}${needAlloc(d, s) ? ' <span class="tag bad">חסר מס׳ הקצאה</span>' : ''}</td><td class="n" data-l="סכום">${money(d.total)}</td><td data-l="סטטוס"><span class="tag ${st[1]}">${esc(st[0])}</span></td></tr>`; }).join('')}</tbody></table>${list.length > DOCS.n ? '<div style="text-align:center;padding:10px"><button class="btn g" id="dfm">הצגת עוד</button></div>' : ''}` : `<div class="empty">${docs.length ? 'לא נמצאו מסמכים. נסו מילה אחרת או "כל התקופות".' : 'עדיין לא הפקת מסמכים.'}</div>`;
+    const m = $('#dfm'); if (m) m.onclick = () => { DOCS.n += 100; draw(); };
+    // keep the search in the address, so "back" from a document returns to the same results
+    const qs = new URLSearchParams([...new FormData(f)].filter(([, v]) => v)).toString(); history.replaceState(null, '', `${base}/docs${qs ? '?' + qs : ''}`);
+  };
+  f.onsubmit = e => { e.preventDefault(); f.q.blur(); };
+  f.oninput = () => { DOCS.n = 50; draw(); };
+  $('#dfx').onclick = () => csv(`מסמכים-${today()}.csv`, [['מספר', 'סוג', 'תאריך', 'לקוח', 'מספר עוסק', 'לפני מע"מ', 'מע"מ', 'סה"כ', 'מספר הקצאה', 'סטטוס']].concat(list.map(d => [d.number, DT[d.doc_type], fdate(d.doc_date), d.customer?.name, d.customer?.tax_id, d.net, d.vat, d.total, d.allocation_number, docStatus(d, docs)[0]])));
+  draw();
+}
 async function docEditor(cid, s, base, backTo) {
   const p = S.params;
   const [contacts, docs] = await Promise.all([loadContacts(cid, 'customer'), loadDocs(cid, null)]);
@@ -371,7 +394,7 @@ async function docEditor(cid, s, base, backTo) {
 async function docView(cid, s, base, id, backTo) {
   const docs = await loadDocs(cid, null), d = docs.find(x => x.id === id);
   if (!d) return view(crumb('המסמך לא נמצא', '', backTo));
-  const logo = await signed(s.logo_path), st = docStatus(d, docs), open = ['invoice', 'payment_request'].includes(d.doc_type) && remaining(d, docs) > 0.009 && d.status === 'issued';
+  const own = d.issuer ? { ...s, ...d.issuer } : s, logo = await signed(own.logo_path), st = docStatus(d, docs), open = ['invoice', 'payment_request'].includes(d.doc_type) && remaining(d, docs) > 0.009 && d.status === 'issued';
   const ph = String(d.customer?.phone || '').replace(/\D/g, ''); const wa = ph ? (ph.startsWith('0') ? '972' + ph.slice(1) : ph) : '';
   const txt = `שלום ${d.customer?.name || ''},\nמצורף/ת ${DT[d.doc_type]} מס׳ ${d.number} מאת ${s.legal_name} על סך ${money(d.total)}.\nתודה!`;
   const types = allowed(s.entity_type);
@@ -382,7 +405,7 @@ async function docView(cid, s, base, id, backTo) {
    ${d.doc_type === 'quote' && d.status === 'issued' ? `<button class="btn g" data-href="${base}/new?type=payment_request&from=${d.id}">המרה לחשבון עסקה</button>${isDealer(s) ? `<button class="btn g" data-href="${base}/new?type=invoice_receipt&from=${d.id}">המרה לחשבונית מס/קבלה</button>` : ''}` : ''}
    ${isDealer(s) && ['invoice', 'invoice_receipt'].includes(d.doc_type) && d.status === 'issued' ? `<button class="btn g" data-href="${base}/new?type=credit&from=${d.id}">חשבונית זיכוי</button>` : ''}
    <button class="btn g" data-href="${base}/new?type=${d.doc_type}&from=${d.id}&dup=1">שכפול</button>${['quote', 'payment_request'].includes(d.doc_type) && d.status === 'issued' ? '<button class="btn r" id="v_cancel">ביטול מסמך</button>' : ''}</div>
-   ${!wa ? '<p class="note noprint" style="margin-top:-6px">לשליחה בוואטסאפ הוסיפו טלפון בפרטי הלקוח.</p>' : ''}<div class="pv">${paper(d, s, logo, docs)}</div>`);
+   ${!wa ? '<p class="note noprint" style="margin-top:-6px">לשליחה בוואטסאפ הוסיפו טלפון בפרטי הלקוח.</p>' : ''}<div class="pv">${paper(d, own, logo, docs)}</div>`);
   $('#v_print').onclick = () => window.print();
   const al = $('#v_alloc'); if (al) al.onclick = () => {
     openModal(`<div class="sh"><h2>מספר הקצאה · ${esc(DT[d.doc_type])} ${esc(d.number)}</h2><button class="x" id="mx">×</button></div><form id="af"><label class="f">מספר הקצאה<input name="a" value="${esc(d.allocation_number)}" inputmode="numeric" required></label><p class="note"><a href="https://www.gov.il/he/service/request-assignment-number-for-tax-invoice" target="_blank" rel="noopener">בקשת מספר הקצאה באתר רשות המסים</a></p><button class="btn">שמירה</button></form>`);
@@ -1025,7 +1048,8 @@ async function route() {
   S.route = path.split('/').filter(Boolean); S.params = Object.fromEntries(new URLSearchParams(qs || ''));
   const r = S.route;
   try {
-    if (r[0] === 'reset') return pageReset();
+    if (r[0] === 'reset' || (LINK.recovery && S.session)) return pageReset();
+    if (LINK.error) { LINK.error = false; toast('הקישור במייל פג או כבר נוצל. אפשר להיכנס עם הסיסמה, או לבקש קישור חדש', true); }
     if (r[0] === 'pay') return await pagePay(r[1]);
     if (r[0] === 'sign') return await window.ShrikiSign.page(r[1], signCtx());
     if (!S.session) { if (r[0] === 'join') return pageJoin(); return pageLogin(); }
@@ -1035,8 +1059,9 @@ async function route() {
     SEC.idle();
     if (!S.profile) await loadMe();
     if (!isAdmin() && !S.client) {
-      const pend = (() => { try { return JSON.parse(localStorage.getItem(PENDING) || 'null'); } catch (e) { return null; } })();
-      if (pend) { try { await q(sb.rpc('acc_register_business', { p: pend })); localStorage.removeItem(PENDING); await loadMe(); toast('העסק נפתח'); } catch (e) { fail(e); } }
+      // the business details travel with the sign-up itself, so the email link works from any phone or browser
+      const pend = S.session.user.user_metadata?.pending_business;
+      if (pend) { try { await q(sb.rpc('acc_register_business', { p: pend })); await loadMe(); toast('העסק נפתח'); } catch (e) { fail(e); } }
       if (!S.client) { J.fromSession = false; J.full_name = S.profile.full_name; return pageJoin(); }
     }
     if (isAdmin()) {
@@ -1064,7 +1089,7 @@ async function route() {
     const c = S.client, s = S.settings;
     const dp = await window.ShrikiPlans.state(plansCtx());
     if (dp?.blocked && !['plan', 'docs', 'doc', 'office'].includes(r[1])) return window.ShrikiPlans.blocked(plansCtx(), dp);
-    if (!r[1]) { await bizHome(); return window.ShrikiPlans.banner(plansCtx(), dp); }
+    if (!r[1]) { await bizHome(); $('#hs').onsubmit = e => { e.preventDefault(); go('#/biz/docs?q=' + encodeURIComponent(e.target.q.value.trim())); }; return window.ShrikiPlans.banner(plansCtx(), dp); }
     if (r[1] === 'docs') { view(crumb('מסמכים', 'כל המסמכים שהפקת', '#/biz') + await docsList(c.id, s, '#/biz')); return bindDocFilter('#/biz'); }
     if (r[1] === 'new') { if (!s.client_can_issue) return view(crumb('הפקת מסמכים אינה פעילה', 'פנו למשרד', '#/biz')); return await docEditor(c.id, s, '#/biz', '#/biz/docs'); }
     if (r[1] === 'doc') return await docView(c.id, s, '#/biz', r[2], '#/biz/docs');
@@ -1088,7 +1113,7 @@ document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === 
 window.addEventListener('hashchange', route);
 sb.auth.onAuthStateChange((ev, session) => {
   const had = !!S.session; S.session = session; SEC.reset();
-  if (ev === 'PASSWORD_RECOVERY') { location.hash = '#/reset'; return; }
+  if (ev === 'PASSWORD_RECOVERY') { LINK.recovery = true; location.hash = '#/reset'; return; }
   if (ev === 'SIGNED_IN' && !had) { S.profile = null; route(); }
   if (ev === 'SIGNED_OUT') { S.profile = null; S.client = null; route(); }
   if (ev === 'MFA_CHALLENGE_VERIFIED') { S.profile = null; route(); }
