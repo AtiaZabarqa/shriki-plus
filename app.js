@@ -249,6 +249,7 @@ function pageJoin() {
     <label class="switch"><input type="checkbox" id="jc" ${J.consent ? 'checked' : ''}> אני מאשר/ת למשרד גישה לנתוני העסק שלי</label><p class="note">אפשר לשנות בכל רגע תחת "המשרד שלי".</p></div>
     <div class="row" style="margin-top:16px"><button type="button" class="btn g" data-jstep="2">חזרה</button><button class="btn grow" id="jdone">פתיחת החשבון</button></div>`;
   if (J.step === 'mail') f = `<div style="text-align:center"><h2 style="font-size:26px">כמעט סיימנו</h2><p style="font-size:16px">שלחנו מייל אישור אל <b>${esc(J.email)}</b>.<br>לחצו על הקישור במייל, והעסק ייפתח אוטומטית.</p><div class="row" style="justify-content:center"><a class="btn" href="#/login">למסך הכניסה</a><button class="btn g" id="jre">שליחה חוזרת</button></div><p class="note">לא הגיע? כדאי לבדוק גם בספאם.</p></div>`;
+  if (J.step === 'exists') f = `<div style="text-align:center"><h2 style="font-size:26px">כבר יש לך חשבון</h2><p style="font-size:16px"><b>${esc(J.email)}</b> כבר רשום במערכת, ולכן לא נשלח מייל אישור. אפשר להיכנס עם הסיסמה הקיימת.</p><div class="row" style="justify-content:center"><a class="btn" href="#/login">לכניסה</a><button class="btn g" data-jstep="1">הרשמה עם מייל אחר</button></div><p class="note">שכחת את הסיסמה? במסך הכניסה לוחצים "שכחתי סיסמה".</p></div>`;
   authShell(f);
   document.querySelectorAll('[data-jstep]').forEach(b => b.onclick = () => { J.step = +b.dataset.jstep; pageJoin(); });
   const jre = $('#jre');
@@ -262,7 +263,9 @@ function pageJoin() {
     try {
       if (!S.session) {
         const { data, error } = await sb.auth.signUp({ email: J.email.trim(), password: J.password, options: { data: { full_name: J.full_name, pending_business: biz }, emailRedirectTo: location.origin + location.pathname } });
-        if (error) throw error;
+        if (error) throw /not authorized|rate limit|sending/i.test(error.message) ? new Error('לא הצלחנו לשלוח מייל אישור כרגע. נסו שוב מאוחר יותר או פנו למשרד') : error;
+        // an address that already has an account gets no email; the server signals it with an empty identities list
+        if (!data.session && data.user?.identities?.length === 0) { J.step = 'exists'; J.password = ''; return pageJoin(); }
         if (!data.session) { J.step = 'mail'; J.password = ''; return pageJoin(); }
         S.session = data.session;
       }
