@@ -206,7 +206,7 @@ function pageLogin() {
   authShell(`<h2 style="font-size:26px">כניסה</h2><p class="note" style="margin:6px 0 18px">ברוכים הבאים לשריקי+</p>
   <form id="lf"><div class="fg"><label class="f">דוא"ל<input name="email" type="email" autocomplete="email" required></label><label class="f">סיסמה<input name="password" type="password" autocomplete="current-password" required></label></div>
   <button class="btn" style="width:100%;margin-top:16px">כניסה</button></form>
-  <div class="row" style="justify-content:space-between;margin-top:14px"><a href="#/join">פתיחת חשבון חדש</a><a href="#" id="forgot">שכחתי סיסמה</a></div>`);
+  <div class="row" style="justify-content:space-between;margin-top:14px"><a href="#/join">פתיחת חשבון חדש</a><a href="#/plans">מסלולים ומחירים</a><a href="#" id="forgot">שכחתי סיסמה</a></div>`);
   $('#lf').onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target);
     const { error } = await sb.auth.signInWithPassword({ email: String(f.get('email')).trim(), password: f.get('password') });
@@ -222,13 +222,25 @@ function pageReset() {
   authShell(`<h2 style="font-size:26px">סיסמה חדשה</h2><form id="rf" style="margin-top:16px"><label class="f">סיסמה חדשה (לפחות 8 תווים)<input name="p" type="password" minlength="8" required></label><button class="btn" style="width:100%;margin-top:16px">שמירה</button></form>`);
   $('#rf').onsubmit = async e => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: new FormData(e.target).get('p') }); if (error) return fail(error); LINK.recovery = false; toast('הסיסמה עודכנה'); go('#/'); };
 }
+const UUID_RE = /^[0-9a-f-]{36}$/i;
 let J = { step: 1, consent: true };
+// open the business, then ask for the plan that was picked on the price page (the office approves it)
+// the screen can be drawn twice while signing in: both draws share one registration
+let regRun = null;
+const registerBusiness = biz => regRun || (regRun = registerOnce(biz).finally(() => { regRun = null; }));
+async function registerOnce(biz) {
+  await q(sb.rpc('acc_register_business', { p: biz }));
+  if (!biz.plan_id) return '#/biz';
+  try { await q(sb.rpc('docplan_request', { p_plan: biz.plan_id })); } catch (e) { console.error(e); }
+  return '#/biz/plan';
+}
 function pageJoin() {
+  if (UUID_RE.test(S.params.plan || '')) J.plan_id = S.params.plan;
   if (S.session && !J.fromSession) { J.step = 2; J.fromSession = true; }
   const steps = n => `<div class="steps">${[1, 2, 3].map(i => `<span class="${i <= n ? 'on' : ''}"></span>`).join('')}</div>`;
   let f = '';
   if (J.step === 1) f = `<h2 style="font-size:26px">פתיחת חשבון</h2><p class="note" style="margin:6px 0 18px">שלב 1 מתוך 3 · פרטי התחברות</p>${steps(1)}
-    <form id="jf"><div class="fg"><label class="f">שם מלא<input name="full_name" required value="${esc(J.full_name || '')}"></label><label class="f">דוא"ל<input name="email" type="email" required value="${esc(J.email || '')}"></label><label class="f">סיסמה (לפחות 8 תווים)<input name="password" type="password" minlength="8" required></label></div><button class="btn" style="width:100%;margin-top:16px">המשך</button></form><p class="note">כבר יש לך חשבון? <a href="#/login">כניסה</a></p>`;
+    <form id="jf"><div class="fg"><label class="f">שם מלא<input name="full_name" required value="${esc(J.full_name || '')}"></label><label class="f">דוא"ל<input name="email" type="email" required value="${esc(J.email || '')}"></label><label class="f">סיסמה (לפחות 8 תווים)<input name="password" type="password" minlength="8" required></label></div><button class="btn" style="width:100%;margin-top:16px">המשך</button></form><p class="note">כבר יש לך חשבון? <a href="#/login">כניסה</a> · <a href="#/plans">מסלולים ומחירים</a></p>`;
   if (J.step === 2) f = `<h2 style="font-size:26px">פרטי העסק</h2><p class="note" style="margin:6px 0 18px">שלב 2 מתוך 3 · יופיעו על המסמכים</p>${steps(2)}
     <form id="jf"><div class="fg"><label class="f">שם העסק<input name="business_name" required value="${esc(J.business_name || '')}"></label><label class="f">סוג העסק<select name="entity_type">${Object.entries(ENT).map(([k, v]) => `<option value="${k}" ${(J.entity_type || 'murshe') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label><label class="f">מספר עוסק / ח.פ<input name="business_id" inputmode="numeric" value="${esc(J.business_id || '')}"></label><label class="f">טלפון<input name="phone" type="tel" value="${esc(J.phone || '')}"></label></div><div class="row" style="margin-top:16px">${J.fromSession ? '' : '<button type="button" class="btn g" data-jstep="1">חזרה</button>'}<button class="btn grow">המשך</button></div></form>`;
   if (J.step === 3) f = `<h2 style="font-size:26px">חיבור למשרד רואה החשבון</h2><p class="note" style="margin:6px 0 18px">שלב 3 מתוך 3</p>${steps(3)}
@@ -246,7 +258,7 @@ function pageJoin() {
   const done = $('#jdone');
   if (done) done.onclick = async () => {
     J.consent = $('#jc').checked; done.disabled = true;
-    const biz = { business_name: J.business_name, entity_type: J.entity_type, business_id: J.business_id || '', full_name: J.full_name || S.profile?.full_name || '', phone: J.phone || '', office_access: J.consent };
+    const biz = { business_name: J.business_name, entity_type: J.entity_type, business_id: J.business_id || '', full_name: J.full_name || S.profile?.full_name || '', phone: J.phone || '', office_access: J.consent, plan_id: J.plan_id || null };
     try {
       if (!S.session) {
         const { data, error } = await sb.auth.signUp({ email: J.email.trim(), password: J.password, options: { data: { full_name: J.full_name, pending_business: biz }, emailRedirectTo: location.origin + location.pathname } });
@@ -254,9 +266,9 @@ function pageJoin() {
         if (!data.session) { J.step = 'mail'; J.password = ''; return pageJoin(); }
         S.session = data.session;
       }
-      await q(sb.rpc('acc_register_business', { p: biz }));
+      const next = await registerBusiness(biz);
       J = { step: 1, consent: true };
-      await loadMe(); toast('החשבון נפתח'); go('#/biz');
+      await loadMe(); toast('החשבון נפתח'); go(next);
     } catch (e) { done.disabled = false; fail(e); }
   };
 }
@@ -768,7 +780,7 @@ const fnUrl = n => CFG.supabaseUrl + '/functions/v1/' + n;
 /* helpers handed to sign.js (digital signatures) */
 const secCtx = () => ({ sb, q, S, esc, view, authShell, openModal, closeModal, confirmBox, toast, fail, route });
 const signCtx = () => ({ sb, q, view, crumb, frame, openModal, closeModal, confirmBox, toast, fail, fdate, fnUrl, loadScript, go, route, params: S.params });
-const plansCtx = () => ({ sb, q, view, crumb, esc, money, fdate, today, openModal, closeModal, confirmBox, toast, fail, go, route, csv, params: S.params });
+const plansCtx = () => ({ sb, q, view, crumb, esc, money, fdate, today, openModal, closeModal, confirmBox, toast, fail, go, route, csv, params: S.params, signedIn: !!S.session });
 const payLink = t => location.origin + location.pathname + '#/pay/' + t;
 async function sumitCall(body) {
   const { data, error } = await sb.functions.invoke('sumit', { body });
@@ -1052,6 +1064,7 @@ async function route() {
     if (LINK.error) { LINK.error = false; toast('הקישור במייל פג או כבר נוצל. אפשר להיכנס עם הסיסמה, או לבקש קישור חדש', true); }
     if (r[0] === 'pay') return await pagePay(r[1]);
     if (r[0] === 'sign') return await window.ShrikiSign.page(r[1], signCtx());
+    if (r[0] === 'plans') return await window.ShrikiPlans.page(plansCtx(), h => { frame(true); $('#view').innerHTML = h; });
     if (!S.session) { if (r[0] === 'join') return pageJoin(); return pageLogin(); }
     const g = await SEC.gate();
     if (g === 'challenge') return await SEC.pageChallenge();
@@ -1061,7 +1074,7 @@ async function route() {
     if (!isAdmin() && !S.client) {
       // the business details travel with the sign-up itself, so the email link works from any phone or browser
       const pend = S.session.user.user_metadata?.pending_business;
-      if (pend) { try { await q(sb.rpc('acc_register_business', { p: pend })); await loadMe(); toast('העסק נפתח'); } catch (e) { fail(e); } }
+      if (pend) { try { const next = await registerBusiness(pend); await loadMe(); toast('העסק נפתח'); if (next !== '#/biz') return go(next); } catch (e) { fail(e); } }
       if (!S.client) { J.fromSession = false; J.full_name = S.profile.full_name; return pageJoin(); }
     }
     if (isAdmin()) {

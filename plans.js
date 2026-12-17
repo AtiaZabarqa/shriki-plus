@@ -4,17 +4,30 @@
 (() => {
 'use strict';
 const VAT = 0.18;
-const LOGO = new URL('sign-logo.jpg', (document.currentScript && document.currentScript.src) || location.href).href;
-// AtiaShriki brand colours, active only while a plans screen is open
-const css = `:root:has(.asbrand){--blue:#2c6197;--blue2:#1d4f8a;--soft:#eef7f6;--bg:#f3f8f8;--ink:#2f3646;--mut:#5b6377;--line:#d9e4ea}
-.asbrand{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-bottom:20px}.asbrand img{display:block;width:min(300px,78%);margin:20px 22px}.asbrand::after{content:"";display:block;height:6px;background:linear-gradient(90deg,#1d4f8a,#3a95ad,#4fb5a5)}
-.plan .pr{color:#1d4f8a}.plan.cur{background:#eef7f6}
+const LOGO = new URL('brand/logo.png', (document.currentScript && document.currentScript.src) || location.href).href;
+const css = `.asbrand{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-bottom:20px}.asbrand img{display:block;width:min(300px,78%);margin:20px 22px}.asbrand::after{content:"";display:block;height:6px;background:linear-gradient(90deg,#0078c2,#02d8c8)}
+.plan .pr{color:var(--blue2)}.plan.cur{background:var(--soft)}
 .plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:14px}
 .plan{display:flex;flex-direction:column;gap:6px}.plan.cur{border:2px solid var(--blue);padding:17px}
 .plan .pr{font:600 34px/1.1 Rubik,sans-serif;margin-top:6px}.plan .pr small{font:500 15px Heebo,sans-serif;color:var(--mut)}
 .plan ul{margin:8px 0 14px;padding-inline-start:18px;flex:1}.plan .btn{width:100%}
-.lock{border:2px solid var(--bad);text-align:center;padding:32px 20px}.lock svg{width:56px;height:56px;color:var(--bad)}.lock .sumd{font:600 38px/1.1 Rubik,sans-serif;color:#1d4f8a;margin:14px 0 4px}
-.meter{height:12px;border-radius:99px;background:var(--line);overflow:hidden;margin:12px 0 8px}.meter i{display:block;height:100%;background:linear-gradient(90deg,#4fb5a5,#3a95ad,#1d4f8a)}.meter.over i{background:var(--warn)}`;
+.lock{border:2px solid var(--bad);text-align:center;padding:32px 20px}.lock svg{width:56px;height:56px;color:var(--bad)}.lock .sumd{font:600 38px/1.1 Rubik,sans-serif;color:var(--blue2);margin:14px 0 4px}
+.meter{height:12px;border-radius:99px;background:var(--line);overflow:hidden;margin:12px 0 8px}.meter i{display:block;height:100%;background:linear-gradient(90deg,#02d8c8,#0078c2)}.meter.over i{background:var(--warn)}
+.pub{--pad:max(5vw,16px)}.pub>*{padding-inline:max(var(--pad),calc((100% - 1200px)/2))}
+.pub header{display:flex;align-items:center;gap:10px;padding-block:14px;background:#fff}.pub header img{display:block;height:46px;width:auto;max-width:46vw;object-fit:contain}
+.pub .hero{background:linear-gradient(135deg,#005f99,#0078c2 45%,#02b9c6);color:#fff;padding-block:clamp(32px,5vw,64px);display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:clamp(24px,5vw,64px);align-items:center}
+.pub .hero h1{font-size:clamp(32px,5vw,52px);line-height:1.08}.pub .hero p{font-size:18px;margin:16px 0 22px;max-width:34em}
+.pub .hero .btn{background:#fff;color:var(--blue2);border-color:#fff;min-height:50px;font-size:17px;padding-inline:26px}.pub .hero .btn.o{background:none;color:#fff}
+.pub .inv{background:#fff;color:var(--ink);border-radius:14px;padding:22px;box-shadow:0 24px 60px #00304e59;transform:rotate(-2deg);max-width:370px;width:100%;justify-self:center}
+.pub .inv div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.pub .inv div:last-of-type{border:0;font:600 22px Rubik,sans-serif;color:var(--blue2);padding-top:14px}.pub .inv .ok{display:inline-block;margin-top:8px}
+.pub section{padding-block:clamp(30px,4.5vw,56px)}.pub section>h2{font-size:clamp(25px,3vw,34px)}.pub section>p{margin:8px 0 22px;color:var(--mut);font-size:17px}
+.pub .plans{gap:16px;align-items:stretch}.pub .plan{padding:22px;position:relative}.pub .plan.best{border:2px solid var(--blue);box-shadow:0 14px 36px #0078c22e}.pub .best .flag{position:absolute;top:-14px;inset-inline-start:20px;background:var(--blue);color:#fff;border-radius:99px;padding:3px 14px;font-size:14px;font-weight:600}
+.pub .plan .pr{font-size:42px}.pub .plan ul,.pub .inc{list-style:none;padding:0}.pub li{display:flex;gap:9px;padding:4px 0}.pub li::before{content:"✓";color:var(--good);font-weight:700}.pub .soon{font-size:14px;color:var(--mut);margin:0 0 14px}
+.pub .white{background:#fff}.pub .inc{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:6px 28px;margin:20px 0 0;font-size:17px}
+.pub ol{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:22px;list-style:none;padding:0;margin:22px 0 0;counter-reset:s}.pub ol li{display:block;counter-increment:s}.pub ol li::before{content:counter(s);display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#02d8c8,#0078c2);color:#fff;margin-bottom:10px}
+.pub details{border-bottom:1px solid var(--line);padding:14px 0}.pub summary{cursor:pointer;font-weight:600;font-size:17px}.pub details p{margin:8px 0 0;max-width:65ch}
+.pub .end{background:linear-gradient(135deg,#005f99,#02b9c6);color:#fff;text-align:center}.pub .end .btn{background:#fff;color:var(--blue2);border-color:#fff;margin-top:18px;min-height:50px;font-size:17px}
+@media(max-width:820px){.pub .hero{grid-template-columns:1fr}}`;
 let styled = false;
 const addCss = () => { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = css; document.head.append(s); };
 const brand = `<div class="asbrand"><img src="${LOGO}" alt="AtiaShriki שירותי חשבונאות לכל עסק"></div>`;
@@ -39,6 +52,25 @@ function banner(X, me) {
   if (!me || me.blocked || !me.dues.length) return;
   document.querySelector('#view main').insertAdjacentHTML('afterbegin', `<div class="alert row" style="margin-bottom:16px"><span class="grow">מנוי שריקי+: ${X.money(owed(me))} לתשלום עד ${X.fdate(me.dues[0].pay_by)}</span><button class="btn s" data-pay>תשלום</button></div>`);
   bindPay(X);
+}
+
+// public price page, before sign-in: #/plans
+async function page(X, shell) {
+  addCss();
+  const { sb, q, esc, money } = X, plans = await q(sb.rpc('docplan_public'));
+  const low = plans.length ? Math.min(...plans.map(p => +p.monthly_price)) : 0, best = plans.length > 2 ? plans[1].id : null;
+  const to = p => X.signedIn ? '#/biz/plan' : '#/join' + (p ? '?plan=' + p.id : '');
+  const split = p => { const a = (p.features || '').split('\n').map(t => t.trim()).filter(Boolean), soon = /\s*\(בקרוב\)$/; return [a.filter(t => !soon.test(t)), a.filter(t => soon.test(t)).map(t => t.replace(soon, ''))]; };
+  shell(`<div class="pub"><header><img src="${LOGO}" alt="AtiaShriki"><span class="grow"></span>${X.signedIn ? '<a class="btn" href="#/biz">למערכת</a>' : '<a class="btn g" href="#/login">כניסה</a>'}</header>
+  <div class="hero"><div><h1>כל החשבוניות של העסק, מסודרות במקום אחד</h1><p>מפיקים חשבונית או קבלה מהטלפון או מהמחשב, ומוצאים כל מסמך בחיפוש אחד.${low ? ` מ-${money(low)} לחודש + מע"מ.` : ''}</p><div class="row"><a class="btn" href="${to()}">פתיחת חשבון</a><button class="btn o" id="seeplans">למסלולים</button></div></div>
+  <div class="inv" aria-hidden="true"><b style="font-size:19px">חשבונית מס/קבלה 20001</b><span class="note" style="display:block;margin:2px 0 8px">לדוגמה · סטודיו אור</span><div><span>עיצוב לוגו</span><span>₪1,000.00</span></div><div><span>מע"מ 18%</span><span>₪180.00</span></div><div><span>סה"כ</span><span>₪1,180.00</span></div><span class="tag good ok">שולם</span></div></div>
+  <section id="plans"><h2>בוחרים לפי כמות המסמכים</h2><p>אפשר לבקש מעבר למסלול אחר בכל זמן.</p><div class="plans">${plans.map(p => { const [has, soon] = split(p); return `<div class="card plan ${p.id === best ? 'best' : ''}">${p.id === best ? '<span class="flag">המומלץ שלנו</span>' : ''}<h3 style="font-size:19px">${esc(p.name)}</h3><div class="pr">${money(p.monthly_price).replace(/\.00/, '')}</div><span class="note" style="margin:0">לחודש + מע"מ · ${money(p.monthly_price * (1 + VAT))} כולל מע"מ</span><ul><li><b>${limit(p)}</b></li>${has.map(t => `<li>${esc(t)}</li>`).join('')}${p.doc_limit && +p.extra_price ? `<li>מסמך נוסף: ${money(p.extra_price)} + מע"מ</li>` : ''}</ul>${soon.length ? `<p class="soon"><b>בקרוב:</b> ${soon.map(esc).join(', ')}</p>` : ''}<a class="btn ${p.id === best ? '' : 'o'}" href="${to(p)}">בחירת המסלול</a></div>`; }).join('')}</div></section>
+  <section class="white"><h2>בכל מסלול מקבלים</h2><ul class="inc"><li>חשבוניות, קבלות, חשבונות עסקה והצעות מחיר, לפי סוג העסק</li><li>חיפוש לפי לקוח, מספר, סכום או תאריך</li><li>מסמכים שהופקו נשמרים ולא ניתנים למחיקה</li><li>הלוגו והפרטים של העסק על כל מסמך</li><li>ייצוא רשימת המסמכים לאקסל</li><li>אפשרות להתחבר למשרד עטיה שריקי</li></ul></section>
+  <section><h2>איך מצטרפים</h2><ol><li><b>פותחים חשבון</b><br>פרטי העסק ואישור במייל.</li><li><b>המשרד מאשר את המסלול</b><br>החיוב מתחיל ביום האישור, והחודש הראשון יחסי.</li><li><b>משלמים ומפיקים</b><br>תשלום מאובטח בכרטיס אשראי, פעם בחודש.</li></ol></section>
+  <section class="white"><h2>שאלות נפוצות</h2><details open><summary>מה קורה אם עברתי את כמות המסמכים?</summary><p>ממשיכים להפיק כרגיל. המסמכים הנוספים מתווספים לחיוב של החודש הבא, לפי המחיר שמופיע במסלול.</p></details><details><summary>מה קורה אם לא שילמתי בזמן?</summary><p>אחרי מועד התשלום אי אפשר להפיק מסמכים חדשים עד להסדרת התשלום. המסמכים שכבר הפקתם נשארים זמינים לצפייה ולהדפסה.</p></details><details><summary>אפשר להחליף מסלול?</summary><p>כן. שולחים בקשה מתוך המערכת, והמחיר החדש חל מהחודש הבא.</p></details><details><summary>המשרד רואה את הנתונים שלי?</summary><p>רק אם אישרתם לו גישה, ואפשר לשנות את זה בכל רגע. לצורך החיוב המשרד רואה את שם העסק ואת מספר המסמכים.</p></details></section>
+  <section class="end"><h2>מוכנים להתחיל?</h2><a class="btn" href="${to()}">פתיחת חשבון</a></section></div>`);
+  $('#seeplans').onclick = () => $('#plans').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+  window.scrollTo(0, 0);
 }
 
 async function client(X, me) {
@@ -125,5 +157,5 @@ async function office(X) {
   $('#pcsv').onclick = () => csv(`חיובי-מנויים-${month}.csv`, [['לקוח', 'מסלול', 'מסמכים', 'מסמכים נוספים', 'סכום כולל מע"מ', 'סטטוס'], ...dues.map(r => [r.business, r.plan_name, r.used, r.extra_docs, r.due, { open: 'פתוח', paid: 'שולם', waived: 'בוטל' }[r.due_status]])]);
 }
 const $ = s => document.querySelector(s);
-window.ShrikiPlans = { client, office, state, blocked, banner };
+window.ShrikiPlans = { page, client, office, state, blocked, banner };
 })();
