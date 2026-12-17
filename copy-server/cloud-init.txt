@@ -1,0 +1,4 @@
+#!/bin/bash
+cd /root && apt-get update -q; apt-get install -yq git
+git clone --depth 1 -b israel-copy https://github.com/AtiaZabarqa/shriki-plus.git shriki-src
+bash /root/shriki-src/copy-server/install.sh

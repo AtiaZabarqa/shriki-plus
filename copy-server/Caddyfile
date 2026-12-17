@@ -1,0 +1,30 @@
+{$COPY_HOST} {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Robots-Tag "noindex, nofollow"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		-Server
+	}
+	handle_path /auth/v1/* {
+		reverse_proxy auth:9999
+	}
+	handle_path /rest/v1/* {
+		reverse_proxy rest:3000
+	}
+	handle_path /storage/v1/* {
+		reverse_proxy storage:5000 {
+			header_up X-Forwarded-Prefix /storage/v1
+		}
+	}
+	# charges, mail, reminders and digital signing are switched off in the copy
+	handle /functions/v1/* {
+		header Content-Type "application/json; charset=utf-8"
+		respond `{"error":"הפעולה מנותקת בהעתק הניסיון"}` 503
+	}
+	handle {
+		root * /srv
+		file_server
+	}
+}
