@@ -11,6 +11,10 @@ step() { echo "== $(date +%T) $*"; }
 retry() { local n=0; until "$@"; do n=$((n+1)); [ $n -ge 6 ] && return 1; sleep $((n*10)); done; }
 
 step "1/7 system packages and security updates"
+# small servers (2GB): add 4GB of disk-backed memory so the database and services fit
+if [ ! -f /swapfile ] && [ "$(awk '/MemTotal/{print $2}' /proc/meminfo)" -lt 7000000 ]; then
+  fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
 retry apt-get update -q
 apt-get install -yq docker.io docker-compose-v2 curl openssl python3 unattended-upgrades iptables-persistent >/dev/null
 systemctl enable --now docker
