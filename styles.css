@@ -126,3 +126,4 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:15px;cursor:pointer}
 .paper .unsigned{margin-top:26px;display:flex;justify-content:flex-end}.paper .unsigned span{border-top:1px solid #555;padding:4px 30px 0}
 @page rep{size:A4;margin:0}
 @media print{.rpp{page:rep}.rpon #app,.rpbar{display:none!important}#rp{position:static;overflow:visible;background:none;padding:0}.rpp{margin:0;break-after:page}.rpp:last-child{break-after:auto}}
+.auth .art .trust{margin:0;font-size:15px;color:#374957}.auth .art .trust a{color:var(--blue2)}

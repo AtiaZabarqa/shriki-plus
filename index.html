@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
+<!-- baseline policy for every screen, the payment page included; app.js adds the full policy on all other screens -->
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'">
+<meta name="description" content="שריקי פלוס – הפקת חשבוניות, קבלות והצעות מחיר, וחיבור ישיר למשרד עטיה שריקי שירותי חשבונאות.">
 <title>שריקי פלוס | עטיה שריקי שירותי חשבונאות</title>
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="brand/favicon-32.png">
@@ -23,6 +26,7 @@
 <script src="vendor/supabase.js"></script>
 <script src="vendor/xlsx.full.min.js" defer></script>
 <script src="config.js"></script>
+<script src="legal.js"></script>
 <script src="sign-forms.js"></script>
 <script src="sign.js"></script>
 <script src="security.js"></script>
