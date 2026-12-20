@@ -67,16 +67,16 @@ const save = (name, data, type) => { const a = document.createElement('a'); a.hr
 
 // clients: [{ id, name }]. One business is filled in by itself.
 async function page(X, { clients, cid, crumb, DT }) {
-  const { view, fail, toast } = X, y = new Date().getFullYear();
+  const { view, fail, toast } = X, y = new Date().getFullYear(), today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jerusalem' });
   view(crumb + `<form class="card" id="of" style="max-width:760px"><h2>הפקת קבצים במבנה אחיד</h2><p class="note">קובצי INI.TXT ו-BKMVDATA.TXT בגרסה 1.31, לפי הוראות רשות המסים.</p>
    <div class="fg" style="margin-top:12px"><label class="f">בית העסק הנבחר<select name="c" required>${clients.length > 1 && !cid ? '<option value="">בחירה</option>' : ''}${clients.map(c => `<option value="${esc(c.id)}" ${c.id === cid ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
-   <label class="f">מתאריך<input type="date" name="from" value="${y}-01-01" required></label><label class="f">עד תאריך<input type="date" name="to" value="${y}-12-31" required></label>
+   <label class="f">מתאריך<input type="date" name="from" value="${y}-01-01" required></label><label class="f">עד תאריך<input type="date" name="to" value="${today}" max="${today}" required></label>
    <label class="f">הכונן הרצוי למיקום שמירת הנתונים<select name="d">${[...'CDEFGHIJKLMNOPQRSTUVWXYZ'].map(d => `<option>${d}</option>`).join('')}</select></label></div>
    <div class="row" style="margin-top:14px"><button class="btn">הפקת הקבצים</button></div></form><div id="ofr"></div>`);
   const f = document.querySelector('#of'), out = document.querySelector('#ofr'), btn = f.querySelector('button');
   f.oninput = () => { out.innerHTML = ''; };
   f.onsubmit = async e => {
-    e.preventDefault(); const from = f.from.value, to = f.to.value; btn.disabled = true; btn.textContent = 'מפיק…';
+    e.preventDefault(); const from = f.from.value, to = f.to.value; if (to > today) { toast('תאריך הסיום לא יכול להיות עתידי'); return; } btn.disabled = true; btn.textContent = 'מפיק…';
     try {
       const L = await load(X, f.c.value, from, to), r = C.build({ business: L.s, software: SW, docs: L.docs, entries: L.entries, accounts: L.accounts, contacts: L.contacts, byId: new Map(L.all.map(d => [d.id, d])), from, to, drive: f.d.value });
       const gaps = C.gaps(L.all), miss = gaps.filter(g => g.miss.length), big = r.data.length > 4 * 1024 * 1024;
