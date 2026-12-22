@@ -12,7 +12,10 @@ const TABLES = [['clients', 'לקוחות', 'id'], ['acc_documents', 'מסמכי
   ['billing_plans', 'חיוב - מסלולים', 'id'], ['billing_clients', 'חיוב - לקוחות', 'client_id'], ['billing_charges', 'חיוב - חיובים', 'id'], ['billing_payments', 'חיוב - תשלומים', 'id'],
   ['doc_plans', 'מסלולי מנוי', 'id'], ['doc_subscriptions', 'מנויים', 'client_id'], ['doc_dues', 'חיובי מנוי', 'id'],
   ['sign_requests', 'חתימות', 'id'], ['profiles', 'משתמשים', 'id'], ['office_settings', 'הגדרות המשרד', 'key'], ['audit_logs', 'יומן פעולות', 'id'],
-  ['mkt_leads', 'שיווק - פניות', 'id'], ['mkt_lead_events', 'שיווק - היסטוריה', 'id'], ['mkt_channels', 'שיווק - ערוצים', 'id'], ['mkt_posts', 'שיווק - פרסומים', 'id'], ['mkt_radar_runs', 'שיווק - סריקות', 'id']];
+  ['mkt_leads', 'שיווק - פניות', 'id'], ['mkt_lead_events', 'שיווק - היסטוריה', 'id'], ['mkt_channels', 'שיווק - ערוצים', 'id'], ['mkt_posts', 'שיווק - פרסומים', 'id'], ['mkt_radar_runs', 'שיווק - סריקות', 'id'],
+  // payroll. pay_secrets (encrypted ids and bank accounts) is not readable and is covered by the database backup only
+  ['pay_params', 'שכר - פרמטרים', 'id'], ['pay_employers', 'שכר - מעסיקים', 'client_id'], ['pay_employees', 'שכר - עובדים', 'id'], ['pay_terms', 'שכר - תנאי העסקה', 'id'], ['pay_tax101', 'שכר - טופס 101', 'id'], ['pay_components', 'שכר - רכיבים', 'id'],
+  ['pay_items', 'שכר - תוספות וניכויים', 'id'], ['pay_attendance', 'שכר - נוכחות', 'id'], ['pay_absences', 'שכר - היעדרויות', 'id'], ['pay_runs', 'שכר - הרצות', 'id'], ['pay_results', 'שכר - תלושים', 'id']];
 const BUCKETS = ['acc-files', 'ar-docs', 'sign-docs'];
 const PAGE = 1000;
 // what a business may back up by itself: its own records only
@@ -83,7 +86,7 @@ async function build(sb, step, own) {
   step('אורז את הקובץ');
   files.unshift(['data.xlsx', new Uint8Array(window.XLSX.write(wb, { type: 'array', bookType: 'xlsx' }))]);
   files.unshift(['README.txt', '﻿' + [`גיבוי שריקי פלוס · ${new Date().toLocaleString('he-IL')}`, '', 'data.xlsx - כל הנתונים לצפייה באקסל', 'data - הנתונים המלאים לשחזור', 'files - הקבצים שהועלו', '',
-    'לא כלול: סיסמאות, ועסקים שלא אישרו למשרד גישה לנתונים שלהם.', '', ...counts.map(c => `${c[0]} (${c[1]}): ${c[2]}`), `קבצים: ${list.length - missing.length} מתוך ${list.length}`, ...(missing.length ? ['', 'קבצים שלא ירדו:', ...missing] : [])].join('\r\n')]);
+    'לא כלול: מספרי זהות וחשבונות בנק של עובדים (מוצפנים במסד), סיסמאות, ועסקים שלא אישרו למשרד גישה לנתונים שלהם.', '', ...counts.map(c => `${c[0]} (${c[1]}): ${c[2]}`), `קבצים: ${list.length - missing.length} מתוך ${list.length}`, ...(missing.length ? ['', 'קבצים שלא ירדו:', ...missing] : [])].join('\r\n')]);
   return { blob: zip(files), missing, total: counts.reduce((a, c) => a + c[2], 0), got: list.length - missing.length };
 }
 
