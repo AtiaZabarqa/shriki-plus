@@ -4,7 +4,7 @@
    No legal rate is written here: every rate, ceiling and table comes from the dated parameter set (pay_params). */
 (function (root, make) { const m = make(); if (typeof module === 'object' && module.exports) module.exports = m; else root.ShrikiPayEngine = m; })(typeof self !== 'undefined' ? self : this, () => {
 'use strict';
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 
 /* ---------- exact arithmetic ---------- */
 // a decimal such as "4.51" or 516 as an exact fraction [numerator, denominator]
@@ -43,6 +43,7 @@ function checkParams(p) {
   for (const [k, v] of [['tax.point', p.tax.point], ['tax.max_rate', p.tax.max_rate], ['ni.reduced', p.ni?.reduced], ['ni.ceiling', p.ni?.ceiling], ['pension.credit_rate', p.pension?.credit_rate], ['pension.credit_income', p.pension?.credit_income], ['study.ceiling', p.study?.ceiling], ['average_wage', p.average_wage]]) if (!(+v > 0)) e.push('חסר פרמטר ' + k);
   for (const k of ['regular', 'owner', 'under18', 'pension', 'disability', 'retire_f', 'retire_67', 'treaty']) { const r = p.ni?.rates?.[k]; if (!r || !['low', 'high'].every(z => Array.isArray(r[z]) && r[z].length === 3 && r[z].every(x => +x >= 0 && +x < 100))) e.push('חסרים שיעורי ביטוח לאומי: ' + k); }
   if (!p.min_wage?.length) e.push('חסר שכר מינימום');
+  if (!(+p.youth?.hours > 0) || !p.youth?.pct?.length) e.push('חסר שכר מינימום לנוער');
   return [...new Set(e)];
 }
 
@@ -85,6 +86,20 @@ function insurance(base, emp, ni) {
   const two = i => roundDiv(BigInt(el) * frac(r.low[i])[0] * frac(r.high[i])[1] + BigInt(eh) * frac(r.high[i])[0] * frac(r.low[i])[1], 100n * frac(r.low[i])[1] * frac(r.high[i])[1]);
   const er = roundDiv(BigInt(rl) * frac(r.low[2])[0] * frac(r.high[2])[1] + BigInt(rh) * frac(r.high[2])[0] * frac(r.low[2])[1], 100n * frac(r.low[2])[1] * frac(r.high[2])[1]);
   return { ee: two(0), health: two(1), er, low: rl, high: rh };
+}
+
+/* A one-time payment of at least a quarter of the minimum wage is divided, for insurance only, over this month and up to
+   11 months before it. Every past month is charged the difference it causes there, so ceilings and the low step are used
+   as if the money had been earned evenly. hist: earlier locked months, with their regular base and earlier spreads. */
+const monthNo = p => +p.slice(0, 4) * 12 + +p.slice(5, 7);
+function spreadInsurance(regular, extra, emp, ni, period, hist) {
+  const n = Math.max(1, Math.min(12, monthNo(period) - monthNo(emp.start_date) + 1)), share = Math.floor(extra / n), out = insurance(regular + extra - share * (n - 1), emp, ni); let missing = 0;
+  for (let k = 1; k < n; k++) {
+    const at = monthNo(period) - k, h = hist.find(x => monthNo(x.period) === at); if (!h) missing++;
+    const old = add(hist.filter(x => x.ni_spread && monthNo(x.period) >= at && monthNo(x.period) - at < x.ni_spread.months), x => ag(x.ni_spread.share)), base = (h ? ag(h.ni_regular) : regular) + old;
+    const a = insurance(base, emp, ni), b = insurance(base + share, emp, ni); for (const f of ['ee', 'health', 'er', 'low', 'high']) out[f] += b[f] - a[f];
+  }
+  return { ...out, months: n, share, missing };
 }
 
 /* ---------- attendance ---------- */
@@ -131,7 +146,7 @@ function calculate(inp, emp) {
   const T = termAt(active.length ? active[active.length - 1] : end) || terms[terms.length - 1];
   if (!T) { warn('לא הוגדרו תנאי העסקה', 'block'); }
   else if (active.length && !termAt(active[0])) warn('חסרים תנאי העסקה בתחילת התקופה', 'block');
-  const earnings = [], line = (code, name, amount, f = {}) => { if (amount || f.show) earnings.push({ code, name, kind: f.kind || 'earning', qty: f.qty ?? null, unit: f.unit || '', rate: f.rate ?? null, amount, taxable: !!f.taxable, ni: !!f.ni, pension: !!f.pension, study: !!f.study }); };
+  const earnings = [], line = (code, name, amount, f = {}) => { if (amount || f.show) earnings.push({ code, name, kind: f.kind || 'earning', qty: f.qty ?? null, unit: f.unit || '', rate: f.rate ?? null, amount, extra: !!f.extra, taxable: !!f.taxable, ni: !!f.ni, pension: !!f.pension, study: !!f.study }); };
   const ALL = { taxable: 1, ni: 1, pension: 1, study: 1 }, TN = { taxable: 1, ni: 1 };
 
   /* attendance and absences */
@@ -144,7 +159,9 @@ function calculate(inp, emp) {
   const hist = mine(inp.history), prevBal = k => add(hist.filter(h => !emp.opening_period || h.period >= emp.opening_period), h => (h[k]?.accrued || 0) - (h[k]?.used || 0)) + +(k === 'vac' ? emp.vac_opening : emp.sick_opening);
   const senDate = to < emp.start_date ? emp.start_date : to, senYears = yearsBetween(emp.start_date, senDate), senYear = senYears + 1;
 
-  const byKind = {};
+  // hourly and daily pay: a vacation day is the best three consecutive months of the last 12, divided by 90 calendar days
+  const vacDay = () => { const at = k => hist.find(h => monthNo(h.period) === monthNo(period) - k); let best = 0; for (let k = 1; k <= 10; k++) { const t = [at(k), at(k + 1), at(k + 2)]; if (t.every(h => h && h.regular != null)) best = Math.max(best, add(t, h => ag(h.regular))); } return best ? calc(best, [7], [90, employer.work_week]) : null; };
+  const byKind = {}, vacAvg = vacDay();
   if (T) {
     /* basic pay. For a monthly salary every absence day is taken out of the base and paid on its own line */
     let sickLeft = prevBal('sick') + accrue('sick');
@@ -153,8 +170,8 @@ function calculate(inp, emp) {
       const t = termAt(d) || T; let share = 100;
       if (a.kind === 'unpaid') share = 0;
       if (a.kind === 'sick') { share = step(P.sick.days, diffDays(a.start_date, d) + 1) ?? 100; if (sickLeft < 1) { share = 0; byKind.sickOver = (byKind.sickOver || 0) + 1; } sickLeft--; }
-      const own = t.pay_type !== 'monthly', unit = own ? (a.day_value != null ? ag(a.day_value) : t.pay_type === 'daily' ? ag(t.rate) : calc(ag(t.rate), [t.daily_hours])) : ag(t.rate);
-      if (own && a.kind !== 'unpaid' && a.day_value == null) byKind.guess = true;
+      const own = t.pay_type !== 'monthly', auto = own && a.kind === 'vacation' && a.day_value == null ? vacAvg : null, unit = auto != null ? auto : own ? (a.day_value != null ? ag(a.day_value) : t.pay_type === 'daily' ? ag(t.rate) : calc(ag(t.rate), [t.daily_hours])) : ag(t.rate);
+      if (own && a.kind !== 'unpaid' && a.day_value == null && auto == null) byKind.guess = true;
       const g = (byKind[a.kind] ||= { days: 0, paid: new Map() }); g.days++; const k = unit + '|' + share + '|' + (own ? 1 : N); g.paid.set(k, (g.paid.get(k) || 0) + 1);
     }
     if (byKind.sickOver) warn(`${byKind.sickOver} ימי מחלה מעבר ליתרה הצבורה, חושבו ללא תשלום`);
@@ -190,18 +207,17 @@ function calculate(inp, emp) {
     if (T.recuperation !== 'none' && active.length) {
       const r = P.recuperation, mth = +period.slice(5, 7), days = step(r.days, T.recuperation === 'monthly' ? senYear : Math.max(1, senYears)), full = calc(ag(r.rate), [days, T.position_pct], [100]);
       if (T.recuperation === 'monthly') { line('RECUPERATION', 'דמי הבראה', active.length < N ? calc(full, [active.length], [12, N]) : calc(full, [], [12]), { ...TN, qty: q2(days / 12), unit: 'ימי הבראה', rate: ag(r.rate) }); if (senYears < 1) warn('דמי הבראה משולמים לפני השלמת שנת עבודה'); }
-      else if (mth === T.recuperation_month) { if (senYears >= 1) line('RECUPERATION', 'דמי הבראה', full, { ...TN, qty: days, unit: 'ימי הבראה', rate: ag(r.rate) }); else warn('טרם הושלמה שנת עבודה, לא שולמו דמי הבראה'); }
+      else if (mth === T.recuperation_month) { if (senYears >= 1) line('RECUPERATION', 'דמי הבראה', full, { ...TN, extra: 1, qty: days, unit: 'ימי הבראה', rate: ag(r.rate) }); else warn('טרם הושלמה שנת עבודה, לא שולמו דמי הבראה'); }
     }
   }
   /* pay items */
-  const other = []; let irregular = 0;
+  const other = [];
   for (const i of mine(inp.items)) {
     const c = i.component, amount = calc(ag(i.rate), [i.qty]);
     if (c.kind === 'deduction') other.push({ code: c.code, name: c.name + (i.note ? ` · ${i.note}` : ''), amount });
-    else { line(c.code, c.name + (i.note ? ` · ${i.note}` : ''), amount, { ...c, qty: +i.qty === 1 ? null : +i.qty, rate: +i.qty === 1 ? null : ag(i.rate) }); if (c.irregular && c.ni) irregular += amount; }
+    else { line(c.code, c.name + (i.note ? ` · ${i.note}` : ''), amount, { ...c, extra: c.irregular && c.ni && c.code !== 'BACKPAY', qty: +i.qty === 1 ? null : +i.qty, rate: +i.qty === 1 ? null : ag(i.rate) }); if (c.code === 'BACKPAY' && c.ni) warn('הפרשי שכר: לביטוח לאומי יש לייחס אותם לחודשים המקוריים. חושבו לפי החודש הנוכחי'); }
   }
   const minW = latest(P.min_wage, end);
-  if (irregular > pct(ag(minW.monthly), P.ni.spread_pct)) warn('תשלום חד-פעמי גבוה: לביטוח לאומי ייתכן שנדרשת פריסה, והמערכת אינה פורסת אוטומטית');
 
   /* bases */
   const paidLines = earnings.filter(l => l.kind !== 'benefit'), benefits = earnings.filter(l => l.kind === 'benefit');
@@ -222,7 +238,10 @@ function calculate(inp, emp) {
   if (T?.pension_from && T.pension_from <= end && (+T.pension_ee < +P.pension.min_ee || +T.pension_er < +P.pension.min_er || +T.severance_er < +P.pension.min_sev)) warn('שיעורי הפנסיה נמוכים מצו ההרחבה הכללי');
 
   /* insurance */
-  const niBase = sum('ni') + excess, ni = insurance(niBase, emp, P.ni);
+  const niBase = sum('ni') + excess, extra = Math.min(niBase, Math.max(0, add(earnings.filter(l => l.ni && l.extra), l => l.amount))), isSpread = extra > 0 && extra >= pct(ag(minW.monthly), P.ni.spread_pct);
+  const ni = isSpread ? spreadInsurance(niBase - extra, extra, emp, P.ni, period, hist) : insurance(niBase, emp, P.ni);
+  if (isSpread && ni.missing) warn(`פריסת תשלום חד-פעמי לביטוח לאומי: חסרים ${ni.missing} חודשים קודמים במערכת, והם חושבו לפי השכר הרגיל של החודש`);
+  if (isSpread && ni.months > +period.slice(5, 7)) warn('פריסת התשלום לביטוח לאומי כוללת חודשים משנה קודמת. הם חושבו לפי השיעורים של השנה הנוכחית');
   if (age < 18 && emp.ni_category !== 'under18') warn('העובד מתחת לגיל 18 וסוג המבוטח אינו מתאים', 'block');
   if (age >= 18 && emp.ni_category === 'under18') warn('העובד מעל גיל 18 וסוג המבוטח "עד 18"', 'block');
   if (age >= (emp.gender === 'f' ? 62 : 67) && emp.ni_category === 'regular') warn('העובד בגיל פרישה. יש לבדוק את סוג המבוטח');
@@ -262,7 +281,11 @@ function calculate(inp, emp) {
     if (T.pay_type === 'monthly' && calc(ag(T.rate), [100], [T.position_pct]) < ag(minW.monthly)) warn(`השכר נמוך משכר המינימום (${minW.monthly} למשרה מלאה)`, 'block');
     if (T.pay_type === 'hourly' && ag(T.rate) < ag(minW.hourly)) warn(`התעריף נמוך משכר המינימום לשעה (${minW.hourly})`, 'block');
     if (T.pay_type === 'daily' && ag(T.rate) < ag(employer.work_week === 6 ? minW.daily6 : minW.daily5)) warn('התעריף היומי נמוך משכר המינימום', 'block');
-  } else if (T && age < 18) warn('נער עובד: יש לבדוק את שכר המינימום לפי הגיל');
+  } else if (T && age < 18 && active.length) {
+    const floor = a => { const p = step(P.youth.pct, a); return T.pay_type === 'monthly' ? pct(ag(minW.monthly), p) : calc(ag(minW.monthly), [p], [100, P.youth.hours]); }, now = T.pay_type === 'monthly' ? calc(ag(T.rate), [100], [T.position_pct]) : T.pay_type === 'daily' ? calc(ag(T.rate), [], [T.daily_hours]) : ag(T.rate), at = yearsBetween(emp.birth_date, from);
+    if (now < floor(at)) warn(`השכר נמוך משכר המינימום לגיל ${at} (${sh(floor(at))})`, 'block'); else if (now < floor(age)) warn(`במהלך החודש מלאו ${age}, והשכר נמוך משכר המינימום לגיל הזה (${sh(floor(age))})`, 'block');
+    if (H.ot1 + H.ot2 + H.rest1 + H.rest2) warn('נער עובד: העסקה בשעות נוספות אסורה');
+  }
 
   /* leave */
   function accrue(k) {
@@ -286,7 +309,7 @@ function calculate(inp, emp) {
     work: { month_days: N, employed_days: active.length, days: H.days, hours: q2(H.total / 60), regular: q2(H.regular / 60), overtime: q2((H.ot1 + H.ot2 + H.rest1 + H.rest2) / 60), rest: q2(H.rest / 60) },
     earnings: paidLines.map(out), benefits: benefits.map(out), deductions: deductions.map(out),
     employer_lines: [['ביטוח לאומי מעסיק', ni.er], ['פנסיה מעסיק', pen.er], ['פיצויים', pen.sev], ['קרן השתלמות מעסיק', std.er], ['מס שכר', wageTax]].filter(x => x[1]).map(([name, a]) => ({ name, amount: sh(a) })),
-    bases: { tax: sh(taxable), ni: sh(niBase), ni_low: sh(ni.low), ni_high: sh(ni.high), pension: sh(pen.base), study: sh(std.base), excess: sh(excess) },
+    bases: { tax: sh(taxable), ni: sh(niBase), ni_regular: sh(isSpread ? niBase - extra : niBase), ni_spread: isSpread ? { amount: sh(extra), share: sh(ni.share), months: ni.months } : null, regular: sh(add(earnings.filter(l => l.pension && l.code !== 'BACKPAY'), l => l.amount)), ni_low: sh(ni.low), ni_high: sh(ni.high), pension: sh(pen.base), study: sh(std.base), excess: sh(excess) },
     tax: { method: tax.method, points: tax.points, point_parts: tax.point_parts, before: sh(tax.before), credits: sh(tax.credits), pension_credit: sh(tax.pension_credit), settlement: sh(tax.settlement), relief: sh(tax.relief) },
     ytd: { taxable: sh(ytdTaxable + taxable), tax: sh(ytdTax + it) },
     leave, min_wage: { monthly: +minW.monthly, hourly: +minW.hourly },
@@ -301,5 +324,5 @@ function run(inp) {
   const bad = checkParams(inp.params.data); if (bad.length) throw new Error('סט הפרמטרים אינו תקין: ' + bad.join(', '));
   return inp.employees.map(e => calculate(inp, e));
 }
-return { VERSION, run, calculate, checkParams, progressive, insurance, creditPoints, hours, shift, ag, calc, pct, monthEnd, plus, dow, range };
+return { VERSION, run, calculate, checkParams, progressive, insurance, spreadInsurance, creditPoints, hours, shift, ag, calc, pct, monthEnd, plus, dow, range };
 });

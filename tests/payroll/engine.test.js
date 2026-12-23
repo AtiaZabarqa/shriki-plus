@@ -34,8 +34,8 @@ test('pension and study fund: bases, employer cost, credit', () => {
 });
 test('employer contributions above the ceilings become taxable income', () => {
   const r = go({ terms: [{ rate: 50000, pension_from: '2024-01-01', pension_er: 7.5, severance_er: 8.333, study_from: '2024-01-01', study_ee: 2.5, study_er: 7.5 }] });
-  // 3750 - 2581.73 ; 4166.5 - 3798 ; 3750 - 1178.40
-  A.equal(r.bases.excess, Math.round((1168.27 + 368.5 + 2571.6) * 100) / 100); A.equal(r.totals.taxable, 50000 + r.bases.excess);
+  // 3750 - 2581.73 ; 4166.5 - 3800 ; 3750 - 1178.40
+  A.equal(r.bases.excess, Math.round((1168.27 + 366.5 + 2571.6) * 100) / 100); A.equal(r.totals.taxable, 50000 + r.bases.excess);
 });
 test('average-wage pension cap', () => A.equal(go({ terms: [{ rate: 20000, pension_from: '2024-01-01', pension_cap: 'average' }] }).bases.pension, 13769));
 test('credit points: mother with children, other parent, dated points', () => {
@@ -103,4 +103,31 @@ test('invariants over 4,000 random employees', () => {
     A.equal(r.earnings.reduce((a, l) => a + r100(l.amount), 0), r100(t.gross)); A.equal(r100(t.gross) - r.deductions.reduce((a, l) => a + r100(l.amount), 0), r100(t.net));
     A.equal(r100(t.employer_cost), r100(t.gross) + ['ni_er', 'pension_er', 'severance_er', 'study_er', 'wage_tax'].reduce((a, k) => a + r100(t[k]), 0)); A.ok(t.income_tax >= 0 && t.net >= 0);
   }
+});
+
+/* one-time payments and insurance */
+const months = (n, base, x = {}) => Array.from({ length: n }, (_, k) => ({ period: `2026-${String(k + 1).padStart(2, '0')}-01`, taxable: base, tax: 0, relief: 0, ni_regular: base, ni_spread: null, regular: base, ...x }));
+const bonus = r => item('BONUS', 'earning', r, { taxable: true, ni: true, irregular: true });
+test('published example: a 120,000 bonus in December adds 476 a month for the 11 months before', () => {
+  // the published case is an employee whose monthly wage is already close to the ceiling: 6,000+ of each 10,000 is above it
+  const b = 48000, r = E.spreadInsurance(E.ag(b), E.ag(120000), EMP, P.ni, '2026-12-01', months(11, b)), max = 570891, now = E.insurance(E.ag(b), EMP, P.ni);
+  A.equal(r.ee + r.health, max + 11 * (max - now.ee - now.health)); A.equal(Math.round((max - now.ee - now.health) / 100), 476);
+});
+test('spreading: below a quarter of the minimum wage nothing changes, from there it is spread', () => {
+  const h = months(10, 5000), lo = go({ emp: { ni_category: 'regular' }, terms: [{ rate: 6500 }], hist: h, items: [bonus(1610.95)] }); A.equal(lo.bases.ni_spread, null);
+  const hi = go({ terms: [{ rate: 6500 }], hist: h, items: [bonus(6000)] }); A.deepEqual(hi.bases.ni_spread, { amount: 6000, share: 500, months: 12 });
+  // 6,500 + 500 stays inside the low step in every month, so all of it is charged at the low rate. January to October are locked, December 2025 is missing
+  A.equal(hi.bases.ni_high, 0); A.equal(hi.totals.ni_ee, 130); A.ok(has(hi, 'חסרים 1 חודשים'));
+});
+test('spreading: only over the months worked here, and a second payment sits on top of the first', () => {
+  const emp = { start_date: '2026-10-01' }, t = [{ effective_from: '2026-10-01', rate: 7000 }], one = go({ emp, terms: t, hist: months(10, 7000).slice(9), items: [bonus(2000)] }); A.equal(one.bases.ni_spread.months, 2); A.equal(one.bases.ni_high, 594);
+  const two = go({ period: '2026-12-01', emp, terms: t, hist: [{ ...months(10, 7000)[9] }, { ...months(10, 7000)[9], period: '2026-11-01', ni_spread: { amount: 2000, share: 1000, months: 2 } }], items: [bonus(3000)] }); A.equal(two.bases.ni_high, 1000 + 1000 + 297);
+});
+test('back pay is not spread as a one-time payment', () => { const r = go({ items: [item('BACKPAY', 'earning', 5000, { taxable: true, ni: true, pension: true, irregular: true })] }); A.equal(r.bases.ni_spread, null); A.ok(has(r, 'הפרשי שכר')); });
+test('hourly vacation day: best three consecutive months of the last year / 90, for a five-day week', () => {
+  const h = months(10, 9000); h[3].regular = h[4].regular = h[5].regular = 10800; const r = go({ terms: [{ pay_type: 'hourly', rate: 50 }], hist: h, abs: [{ kind: 'vacation', start_date: '2026-11-01', end_date: '2026-11-05' }] });
+  A.equal(L(r, 'VACATION'), 2520); /* 32,400 / 90 = 360 a calendar day, 7 days */ A.equal(has(r, 'ערך יום'), false); A.ok(has(go({ terms: [{ pay_type: 'hourly', rate: 50 }], hist: h.slice(8), abs: [{ kind: 'vacation', start_date: '2026-11-01', end_date: '2026-11-05' }] }), 'ערך יום'));
+});
+test('published youth minimum wage: 26.07, 27.94 and 30.92 an hour', () => {
+  for (const [born, ok, bad] of [['2011-01-01', 26.07, 26.06], ['2010-01-01', 27.94, 27.93], ['2009-01-01', 30.92, 30.91]]) { const f = rate => blocked(go({ emp: { birth_date: born, ni_category: 'under18' }, terms: [{ pay_type: 'hourly', rate }], att: [day('02', '08:00', '14:00')] })); A.equal(f(ok), false, born); A.equal(f(bad), true, born); }
 });

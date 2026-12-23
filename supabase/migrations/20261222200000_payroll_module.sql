@@ -418,7 +418,7 @@ create or replace function public.pay_inputs_raw(p_client uuid, p_period date) r
     'items', (select coalesce(jsonb_agg((to_jsonb(i) - 'updated_at') || jsonb_build_object('component', to_jsonb(c) - 'updated_at') order by i.employee_id, c.code, i.id), '[]') from public.pay_items i join public.pay_components c on c.id = i.component_id where i.client_id = p_client and i.from_month <= p_period and (i.to_month is null or i.to_month >= p_period)),
     'attendance', (select coalesce(jsonb_agg(to_jsonb(t) - 'updated_at' - 'note' order by t.employee_id, t.work_date, t.time_in), '[]') from public.pay_attendance t, m where t.client_id = p_client and t.work_date between m.w and m.z),
     'absences', (select coalesce(jsonb_agg(to_jsonb(t) - 'updated_at' - 'note' order by t.employee_id, t.start_date), '[]') from public.pay_absences t, m where t.client_id = p_client and t.start_date <= m.z and t.end_date >= m.a),
-    'history', (select coalesce(jsonb_agg(jsonb_build_object('employee_id', r.employee_id, 'period', u.period, 'taxable', r.taxable, 'tax', r.income_tax, 'relief', r.snapshot #> '{tax,relief}', 'vac', r.snapshot #> '{leave,vacation}', 'sick', r.snapshot #> '{leave,sick}') order by r.employee_id, u.period), '[]')
+    'history', (select coalesce(jsonb_agg(jsonb_build_object('employee_id', r.employee_id, 'period', u.period, 'taxable', r.taxable, 'tax', r.income_tax, 'relief', r.snapshot #> '{tax,relief}', 'ni_regular', r.snapshot #> '{bases,ni_regular}', 'ni_spread', nullif(r.snapshot #> '{bases,ni_spread}', 'null'), 'regular', r.snapshot #> '{bases,regular}', 'vac', r.snapshot #> '{leave,vacation}', 'sick', r.snapshot #> '{leave,sick}') order by r.employee_id, u.period), '[]')
         from public.pay_results r join public.pay_runs u on u.id = r.run_id where r.client_id = p_client and u.status = 'locked' and u.period < p_period),
     'locked', (select jsonb_build_object('run_id', u.id, 'run_no', u.run_no, 'net', (select jsonb_object_agg(r.employee_id, r.net) from public.pay_results r where r.run_id = u.id)) from public.pay_runs u where u.client_id = p_client and u.period = p_period and u.status = 'locked'));
 $$;
@@ -537,6 +537,7 @@ begin
   perform pg_advisory_xact_lock(hashtext('pay_params'));
   select * into p from public.pay_params where id = p_id for update;
   if p.status is distinct from 'draft' then raise exception 'אפשר לאשר רק טיוטה'; end if;
+  if jsonb_array_length(coalesce(p.data -> 'pending', '[]')) > 0 then raise exception 'יש בסט ערכים שעדיין לא פורסמו או לא עודכנו. יש לעדכן אותם ולהסיר אותם מרשימת הממתינים'; end if;
   if length(trim(coalesce(p_note, ''))) < 5 then raise exception 'יש לכתוב מי בדק ומול איזה מקור'; end if;
   if exists (select 1 from public.pay_params x where x.status = 'approved' and daterange(x.effective_from, x.effective_to, '[]') && daterange(p.effective_from, p.effective_to, '[]')) then raise exception 'יש סט מאושר לאותה תקופה. יש להוציא אותו משימוש קודם'; end if;
   perform set_config('shriki.pay', 'on', true);
