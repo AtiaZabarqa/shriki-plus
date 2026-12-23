@@ -11,7 +11,8 @@ const TABLES = [['clients', 'לקוחות', 'id'], ['acc_documents', 'מסמכי
   ['office_fees', 'גביית שכט', 'id'], ['office_fee_plans', 'שכט חודשי', 'client_id'], ['office_pay_links', 'קישורי תשלום', 'id'], ['office_standing_orders', 'הוראות קבע', 'id'], ['office_sumit_payments', 'תשלומי SUMIT', 'sumit_payment_id'], ['debt_installment_requests', 'בקשות פריסה', 'id'],
   ['billing_plans', 'חיוב - מסלולים', 'id'], ['billing_clients', 'חיוב - לקוחות', 'client_id'], ['billing_charges', 'חיוב - חיובים', 'id'], ['billing_payments', 'חיוב - תשלומים', 'id'],
   ['doc_plans', 'מסלולי מנוי', 'id'], ['doc_subscriptions', 'מנויים', 'client_id'], ['doc_dues', 'חיובי מנוי', 'id'],
-  ['sign_requests', 'חתימות', 'id'], ['profiles', 'משתמשים', 'id'], ['office_settings', 'הגדרות המשרד', 'key'], ['audit_logs', 'יומן פעולות', 'id']];
+  ['sign_requests', 'חתימות', 'id'], ['profiles', 'משתמשים', 'id'], ['office_settings', 'הגדרות המשרד', 'key'], ['audit_logs', 'יומן פעולות', 'id'],
+  ['mkt_leads', 'שיווק - פניות', 'id'], ['mkt_lead_events', 'שיווק - היסטוריה', 'id'], ['mkt_channels', 'שיווק - ערוצים', 'id'], ['mkt_posts', 'שיווק - פרסומים', 'id'], ['mkt_radar_runs', 'שיווק - סריקות', 'id']];
 const BUCKETS = ['acc-files', 'ar-docs', 'sign-docs'];
 const PAGE = 1000;
 // what a business may back up by itself: its own records only
@@ -112,5 +113,5 @@ function card(sel, X, own) {
     b.disabled = false; b.textContent = 'הורדת גיבוי מלא';
   };
 }
-window.ShrikiBackup = { card, remind };
+window.ShrikiBackup = { card, remind, build, TABLES };
 })();
