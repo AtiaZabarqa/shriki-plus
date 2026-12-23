@@ -15,7 +15,7 @@ const TABLES = [['clients', 'לקוחות', 'id'], ['acc_documents', 'מסמכי
   ['mkt_leads', 'שיווק - פניות', 'id'], ['mkt_lead_events', 'שיווק - היסטוריה', 'id'], ['mkt_channels', 'שיווק - ערוצים', 'id'], ['mkt_posts', 'שיווק - פרסומים', 'id'], ['mkt_radar_runs', 'שיווק - סריקות', 'id'],
   // payroll. pay_secrets (encrypted ids and bank accounts) is not readable and is covered by the database backup only
   ['pay_params', 'שכר - פרמטרים', 'id'], ['pay_employers', 'שכר - מעסיקים', 'client_id'], ['pay_employees', 'שכר - עובדים', 'id'], ['pay_terms', 'שכר - תנאי העסקה', 'id'], ['pay_tax101', 'שכר - טופס 101', 'id'], ['pay_components', 'שכר - רכיבים', 'id'],
-  ['pay_items', 'שכר - תוספות וניכויים', 'id'], ['pay_attendance', 'שכר - נוכחות', 'id'], ['pay_absences', 'שכר - היעדרויות', 'id'], ['pay_runs', 'שכר - הרצות', 'id'], ['pay_results', 'שכר - תלושים', 'id']];
+  ['pay_items', 'שכר - תוספות וניכויים', 'id'], ['pay_attendance', 'שכר - נוכחות', 'id'], ['pay_absences', 'שכר - היעדרויות', 'id'], ['pay_monthly', 'שכר - סיכומי שעות', 'id'], ['pay_reports', 'שכר - סימוני דיווח', 'id'], ['pay_runs', 'שכר - הרצות', 'id'], ['pay_results', 'שכר - תלושים', 'id']];
 const BUCKETS = ['acc-files', 'ar-docs', 'sign-docs'];
 const PAGE = 1000;
 // what a business may back up by itself: its own records only

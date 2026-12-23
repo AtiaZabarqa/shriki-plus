@@ -25,7 +25,7 @@ test('employers, employees, encryption', async () => {
   ok(await rpc(office, 'pay_employee_save', { p: { ...emp({ id: e1, title: 'מנהלת' }), national_id: '', bank: null } })); A.equal(ok(await rpc(office, 'pay_reveal', { p_client: C.a, p_employees: [e1], p_purpose: 'payslip' }))[0].national_id, '123456782');
 });
 test('isolation: business users, strangers and anonymous callers get nothing', async () => {
-  const T = ['pay_params', 'pay_employers', 'pay_employees', 'pay_terms', 'pay_tax101', 'pay_components', 'pay_items', 'pay_attendance', 'pay_absences', 'pay_runs', 'pay_results'];
+  const T = ['pay_params', 'pay_employers', 'pay_employees', 'pay_terms', 'pay_tax101', 'pay_components', 'pay_items', 'pay_attendance', 'pay_absences', 'pay_monthly', 'pay_reports', 'pay_runs', 'pay_results'];
   for (const t of T) { for (const u of [client, other]) A.deepEqual(ok(await u('GET', t + '?select=*')), [], t); A.ok((await anon('GET', t + '?select=*')).status >= 400, t); }
   for (const u of [client, other, anon]) { no(await rpc(u, 'pay_inputs', { p_client: C.a, p_period: '2026-11-01' })); no(await rpc(u, 'pay_reveal', { p_client: C.a, p_employees: [e1], p_purpose: 'card' })); no(await rpc(u, 'pay_employee_save', { p: emp({ emp_no: '7', national_id: '111111118' }) })); no(await rpc(u, 'pay_board', { p_period: '2026-11-01' })); }
   no(await client('POST', 'pay_terms', { client_id: C.a, employee_id: e1, effective_from: '2025-01-01', pay_type: 'monthly', rate: 1 }));
@@ -47,10 +47,10 @@ test('month: calculate, approve only with approved parameters, lock', async () =
   run = ok(await calc(C.a, '2026-10-01')); no(await rpc(office, 'pay_run_lock', { p_run: run }), /מאושרת/); ok(await rpc(office, 'pay_run_approve', { p_run: run }));
   const r = await Promise.all(Array.from({ length: 6 }, () => rpc(office, 'pay_run_lock', { p_run: run }))); A.equal(r.filter(x => x.status < 300).length, 1, 'six simultaneous locks, one succeeds');
   A.equal(sql(`select count(*)||'|'||sum(debit-credit)||'|'||sum(debit) from acc_entries where client_id='${C.a}'`).split('|').slice(0, 2).join(), '6,0.00');
-  const p = ok(await office('GET', 'acc_payroll?select=*&client_id=eq.' + C.a)); A.equal(p.length, 1); A.deepEqual([p[0].gross_wages, p[0].ni_employee, p[0].health_tax, p[0].ni_employer], [12000, 380.9, 470.96, 673.98]);
+  const p = ok(await office('GET', 'acc_payroll?select=*&client_id=eq.' + C.a)); A.equal(p.length, 1); A.deepEqual([p[0].gross_wages, p[0].ni_employee, p[0].health_tax, p[0].ni_employer], [12000, 381, 471, 673.84]);
   // the existing 102 filing picks the amount up from payroll
   sql(`insert into acc_filings(id,client_id,kind,period_start,period_end,due_date,status) values('20000000-0000-0000-0000-000000000001','${C.a}','withholding_102','2026-10-01','2026-10-31','2026-11-15','open')`);
-  A.equal(ok(await rpc(office, 'acc_filing_amount', { p_filing: '20000000-0000-0000-0000-000000000001' })), Math.round((p[0].income_tax_withheld + 380.9 + 470.96 + 673.98) * 100) / 100);
+  A.equal(ok(await rpc(office, 'acc_filing_amount', { p_filing: '20000000-0000-0000-0000-000000000001' })), Math.round((p[0].income_tax_withheld + 381 + 471 + 673.84) * 100) / 100);
 });
 test('a locked month cannot be changed by anyone through the API, nor by the database owner', async () => {
   const run = ok(await office('GET', `pay_runs?select=id&client_id=eq.${C.a}&status=eq.locked`))[0].id;
@@ -68,6 +68,11 @@ test('correction: new run, old entry reversed, books balanced, summary updated',
   A.equal(sql(`select sum(debit)-sum(credit) from acc_entries where client_id='${C.a}' and account='6100'`), '13000.00'); A.equal(sql(`select sum(debit-credit) from acc_entries where client_id='${C.a}'`), '0.00');
   A.equal(ok(await office('GET', 'acc_payroll?select=gross_wages&client_id=eq.' + C.a))[0].gross_wages, 13000);
   const s = ok(await office('GET', `pay_results?select=snapshot&run_id=eq.${run}`))[0].snapshot; A.ok(s.previous_net > 0 && s.previous_net < s.totals.net);
+});
+test('report marks belong to one locked run and turn outdated after a correction', async () => {
+  const runs = ok(await office('GET', `pay_runs?select=id,status&client_id=eq.${C.a}`)), id = s => runs.find(r => r.status === s).id, mark = x => office('POST', 'pay_reports', { client_id: C.a, period: '2026-10-01', kind: '102_ni', reported_on: '2026-11-10', ...x });
+  ok(await mark({ run_id: id('superseded') })); no(await mark({ run_id: id('locked') })); const b = async () => ok(await rpc(office, 'pay_board', { p_period: '2026-10-01' })).find(r => r.client_id === C.a).reported;
+  A.deepEqual(await b(), { '102_ni': false }); ok(await office('PATCH', `pay_reports?client_id=eq.${C.a}`, { run_id: id('locked') })); A.deepEqual(await b(), { '102_ni': true }); no(await office('POST', 'pay_reports', { client_id: C.b, period: '2026-10-01', kind: '102_ni', reported_on: '2026-11-10', run_id: id('locked') }));
 });
 test('the server rejects altered results, stale data and blocked payslips', async () => {
   no(await calc(C.a, '2026-11-01', r => { r[0].totals.net += 100; }), /נטו/); no(await calc(C.a, '2026-11-01', r => { r[0].earnings[0].amount += 1; }), /ברוטו/); no(await calc(C.a, '2026-11-01', r => { r[0].totals.employer_cost += 1; }), /עלות/); no(await calc(C.a, '2026-11-01', r => { r[0].employee_id = e2; }), /אינה תואמת/); no(await calc(C.a, '2026-11-01', r => { r.pop(); }), /אין עובדים|חסרים/);

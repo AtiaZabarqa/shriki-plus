@@ -4,7 +4,7 @@
    No legal rate is written here: every rate, ceiling and table comes from the dated parameter set (pay_params). */
 (function (root, make) { const m = make(); if (typeof module === 'object' && module.exports) module.exports = m; else root.ShrikiPayEngine = m; })(typeof self !== 'undefined' ? self : this, () => {
 'use strict';
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 
 /* ---------- exact arithmetic ---------- */
 // a decimal such as "4.51" or 516 as an exact fraction [numerator, denominator]
@@ -85,7 +85,7 @@ function insurance(base, emp, ni) {
   const [el, eh] = split(base, low, top), [rl, rh] = split(base, ag(ni.reduced), ag(ni.ceiling));
   const two = i => roundDiv(BigInt(el) * frac(r.low[i])[0] * frac(r.high[i])[1] + BigInt(eh) * frac(r.high[i])[0] * frac(r.low[i])[1], 100n * frac(r.low[i])[1] * frac(r.high[i])[1]);
   const er = roundDiv(BigInt(rl) * frac(r.low[2])[0] * frac(r.high[2])[1] + BigInt(rh) * frac(r.high[2])[0] * frac(r.low[2])[1], 100n * frac(r.low[2])[1] * frac(r.high[2])[1]);
-  return { ee: two(0), health: two(1), er, low: rl, high: rh };
+  return { ee: two(0), health: two(1), er, low: rl, high: rh, ee_low: el, ee_high: eh };
 }
 
 /* A one-time payment of at least a quarter of the minimum wage is divided, for insurance only, over this month and up to
@@ -97,7 +97,7 @@ function spreadInsurance(regular, extra, emp, ni, period, hist) {
   for (let k = 1; k < n; k++) {
     const at = monthNo(period) - k, h = hist.find(x => monthNo(x.period) === at); if (!h) missing++;
     const old = add(hist.filter(x => x.ni_spread && monthNo(x.period) >= at && monthNo(x.period) - at < x.ni_spread.months), x => ag(x.ni_spread.share)), base = (h ? ag(h.ni_regular) : regular) + old;
-    const a = insurance(base, emp, ni), b = insurance(base + share, emp, ni); for (const f of ['ee', 'health', 'er', 'low', 'high']) out[f] += b[f] - a[f];
+    const a = insurance(base, emp, ni), b = insurance(base + share, emp, ni); for (const f of ['ee', 'health', 'er', 'low', 'high', 'ee_low', 'ee_high']) out[f] += b[f] - a[f];
   }
   return { ...out, months: n, share, missing };
 }
@@ -153,7 +153,13 @@ function calculate(inp, emp) {
   const att = mine(inp.attendance), inMonth = att.filter(a => a.work_date >= period);
   if (inMonth.some(a => a.status !== 'approved')) warn('יש רישומי נוכחות שלא אושרו', 'block');
   if (inMonth.some(a => a.work_date < emp.start_date || (emp.end_date && a.work_date > emp.end_date))) warn('נוכחות מחוץ לתקופת ההעסקה', 'block');
-  const H = hours(att, employer, P, period); warnings.push(...H.warnings);
+  let H = hours(att, employer, P, period); warnings.push(...H.warnings);
+  // monthly totals typed by the office, for an employee without a clock
+  const typed = mine(inp.monthly)[0];
+  if (typed) {
+    if (inMonth.length) warn('הוזנו גם סיכום חודשי וגם נוכחות יומית. יש להשאיר אחד מהם', 'block');
+    else { const m = k => calc(6000, [typed[k] || 0], [100]), [r, a, b, c] = ['hours', 'ot1', 'ot2', 'rest'].map(m); H = { ...H, regular: r, ot1: a, ot2: b, rest: c, rest1: 0, rest2: 0, total: r + a + b + c, days: +typed.days || 0, typed: true }; }
+  }
   const abs = mine(inp.absences), absDays = {}, worked = new Set(inMonth.map(a => a.work_date));
   for (const a of abs) for (const d of active) if (d >= a.start_date && d <= a.end_date) { absDays[d] = a; if (worked.has(d)) warn(`נוכחות והיעדרות באותו יום: ${d}`, 'block'); }
   const hist = mine(inp.history), prevBal = k => add(hist.filter(h => !emp.opening_period || h.period >= emp.opening_period), h => (h[k]?.accrued || 0) - (h[k]?.used || 0)) + +(k === 'vac' ? emp.vac_opening : emp.sick_opening);
@@ -185,7 +191,7 @@ function calculate(inp, emp) {
     if (T.pay_type === 'hourly') {
       if (H.regular) line('HOURS', 'שעות רגילות', calc(ag(T.rate), [H.regular], [60]), { ...ALL, qty: q2(H.regular / 60), unit: 'שעות', rate: ag(T.rate) });
       if (terms.filter(t => t.effective_from > period && t.effective_from <= end).length) warn('תעריף שעתי השתנה באמצע החודש. כל השעות חושבו לפי התעריף האחרון', 'block');
-      if (active.length && !inMonth.length && !Object.keys(absDays).length) warn('אין רישומי נוכחות לעובד שעתי');
+      if (active.length && !inMonth.length && !H.typed && !Object.keys(absDays).length) warn('אין רישומי נוכחות לעובד שעתי');
     }
     if (T.pay_type === 'daily') { line('DAYS', 'ימי עבודה', calc(ag(T.rate), [H.days]), { ...ALL, qty: H.days, unit: 'ימים', rate: ag(T.rate) }); if (active.length && !H.days && !Object.keys(absDays).length) warn('אין רישומי נוכחות לעובד יומי'); }
     const NAMES = { vacation: ['VACATION', 'דמי חופשה'], sick: ['SICK', 'דמי מחלה'], holiday: ['HOLIDAY', 'דמי חג'], reserve: ['RESERVE', 'תגמול מילואים'], unpaid: ['UNPAID', 'היעדרות ללא תשלום'] };
@@ -200,7 +206,7 @@ function calculate(inp, emp) {
     if (goDays && (+T.travel_daily || +T.travel_monthly)) {
       const byDay = +T.travel_daily ? calc(ag(T.travel_daily), [goDays]) : Infinity, cap = +T.travel_monthly ? ag(T.travel_monthly) : Infinity;
       line('TRAVEL', 'החזר נסיעות', Math.min(byDay, cap), { ...TN, qty: goDays, unit: 'ימים' });
-      if (T.pay_type === 'monthly' && H.days && H.days < active.filter(d => !absDays[d]).length) warn(`דווחו ${H.days} ימי נוכחות מתוך ${active.filter(d => !absDays[d]).length} ימי עבודה. הנסיעות חושבו רק לימים שדווחו`);
+      if (T.pay_type === 'monthly' && !H.typed && H.days && H.days < active.filter(d => !absDays[d]).length) warn(`דווחו ${H.days} ימי נוכחות מתוך ${active.filter(d => !absDays[d]).length} ימי עבודה. הנסיעות חושבו רק לימים שדווחו`);
       if (!H.days) warn('ימי הנסיעה חושבו לפי ימי העבודה בחודש, כי אין רישומי נוכחות');
     }
     /* recuperation */
@@ -240,6 +246,8 @@ function calculate(inp, emp) {
   /* insurance */
   const niBase = sum('ni') + excess, extra = Math.min(niBase, Math.max(0, add(earnings.filter(l => l.ni && l.extra), l => l.amount))), isSpread = extra > 0 && extra >= pct(ag(minW.monthly), P.ni.spread_pct);
   const ni = isSpread ? spreadInsurance(niBase - extra, extra, emp, P.ni, period, hist) : insurance(niBase, emp, P.ni);
+  // whole shekels for the employee; the employer pays the exact total less what was deducted
+  const niTotal = ni.ee + ni.health + ni.er, shekel = a => calc(a, [], [100]) * 100, niEe = shekel(ni.ee + ni.health); ni.ee = shekel(ni.ee); ni.health = niEe - ni.ee; ni.er = niTotal - niEe;
   if (isSpread && ni.missing) warn(`פריסת תשלום חד-פעמי לביטוח לאומי: חסרים ${ni.missing} חודשים קודמים במערכת, והם חושבו לפי השכר הרגיל של החודש`);
   if (isSpread && ni.months > +period.slice(5, 7)) warn('פריסת התשלום לביטוח לאומי כוללת חודשים משנה קודמת. הם חושבו לפי השיעורים של השנה הנוכחית');
   if (age < 18 && emp.ni_category !== 'under18') warn('העובד מתחת לגיל 18 וסוג המבוטח אינו מתאים', 'block');
@@ -278,7 +286,9 @@ function calculate(inp, emp) {
 
   /* minimum wage */
   if (T && age >= 18 && active.length) {
-    if (T.pay_type === 'monthly' && calc(ag(T.rate), [100], [T.position_pct]) < ag(minW.monthly)) warn(`השכר נמוך משכר המינימום (${minW.monthly} למשרה מלאה)`, 'block');
+    const base = add(earnings.filter(l => l.code === 'BASE'), l => l.amount);
+    if (T.pay_type === 'monthly' && H.typed && H.regular && !Object.keys(absDays).length) { if (calc(base, [60], [H.regular]) < ag(minW.hourly)) warn(`השכר לשעה לפי השעות שהוזנו (${sh(calc(base, [60], [H.regular]))}) נמוך משכר המינימום (${minW.hourly})`, 'block'); }
+    else if (T.pay_type === 'monthly' && calc(ag(T.rate), [100], [T.position_pct]) < ag(minW.monthly)) warn(`השכר נמוך משכר המינימום (${minW.monthly} למשרה מלאה)`, 'block');
     if (T.pay_type === 'hourly' && ag(T.rate) < ag(minW.hourly)) warn(`התעריף נמוך משכר המינימום לשעה (${minW.hourly})`, 'block');
     if (T.pay_type === 'daily' && ag(T.rate) < ag(employer.work_week === 6 ? minW.daily6 : minW.daily5)) warn('התעריף היומי נמוך משכר המינימום', 'block');
   } else if (T && age < 18 && active.length) {
@@ -309,7 +319,7 @@ function calculate(inp, emp) {
     work: { month_days: N, employed_days: active.length, days: H.days, hours: q2(H.total / 60), regular: q2(H.regular / 60), overtime: q2((H.ot1 + H.ot2 + H.rest1 + H.rest2) / 60), rest: q2(H.rest / 60) },
     earnings: paidLines.map(out), benefits: benefits.map(out), deductions: deductions.map(out),
     employer_lines: [['ביטוח לאומי מעסיק', ni.er], ['פנסיה מעסיק', pen.er], ['פיצויים', pen.sev], ['קרן השתלמות מעסיק', std.er], ['מס שכר', wageTax]].filter(x => x[1]).map(([name, a]) => ({ name, amount: sh(a) })),
-    bases: { tax: sh(taxable), ni: sh(niBase), ni_regular: sh(isSpread ? niBase - extra : niBase), ni_spread: isSpread ? { amount: sh(extra), share: sh(ni.share), months: ni.months } : null, regular: sh(add(earnings.filter(l => l.pension && l.code !== 'BACKPAY'), l => l.amount)), ni_low: sh(ni.low), ni_high: sh(ni.high), pension: sh(pen.base), study: sh(std.base), excess: sh(excess) },
+    bases: { tax: sh(taxable), ni: sh(niBase), ni_regular: sh(isSpread ? niBase - extra : niBase), ni_spread: isSpread ? { amount: sh(extra), share: sh(ni.share), months: ni.months } : null, regular: sh(add(earnings.filter(l => l.pension && l.code !== 'BACKPAY'), l => l.amount)), ni_low: sh(ni.low), ni_high: sh(ni.high), ni_ee_low: sh(ni.ee_low), ni_ee_high: sh(ni.ee_high), pension: sh(pen.base), study: sh(std.base), excess: sh(excess) },
     tax: { method: tax.method, points: tax.points, point_parts: tax.point_parts, before: sh(tax.before), credits: sh(tax.credits), pension_credit: sh(tax.pension_credit), settlement: sh(tax.settlement), relief: sh(tax.relief) },
     ytd: { taxable: sh(ytdTaxable + taxable), tax: sh(ytdTax + it) },
     leave, min_wage: { monthly: +minW.monthly, hourly: +minW.hourly },

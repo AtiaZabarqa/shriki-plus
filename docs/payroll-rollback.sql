@@ -3,7 +3,7 @@
 -- remove only the screens (git revert) instead.
 -- Entries that payroll already posted to the books stay, because the ledger is append-only. The vault keys stay as well.
 drop trigger if exists pay_summary_guard on public.acc_payroll;
-drop table if exists public.pay_results, public.pay_runs, public.pay_absences, public.pay_attendance, public.pay_items, public.pay_components, public.pay_tax101, public.pay_terms, public.pay_secrets, public.pay_employees, public.pay_employers, public.pay_params;
+drop table if exists public.pay_reports, public.pay_monthly, public.pay_results, public.pay_runs, public.pay_absences, public.pay_attendance, public.pay_items, public.pay_components, public.pay_tax101, public.pay_terms, public.pay_secrets, public.pay_employees, public.pay_employers, public.pay_params;
 do $$ declare f record; begin
   for f in select p.oid::regprocedure s from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'pay\_%' loop execute format('drop function %s', f.s); end loop;
 end $$;

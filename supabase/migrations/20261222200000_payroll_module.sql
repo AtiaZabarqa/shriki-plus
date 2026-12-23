@@ -46,6 +46,7 @@ create table public.pay_employers (
   short_day       int check (short_day between 0 and 6),             -- 0 = Sunday
   short_minutes   int not null default 456 check (short_minutes between 60 and 720),
   week_minutes    int not null default 2520 check (week_minutes between 60 and 2700),
+  tax_period      int not null default 1 check (tax_period in (1, 2, 6)),   -- months in one income tax 102 payment
   tax_method      text not null default 'monthly' check (tax_method in ('monthly', 'cumulative')),
   wage_tax        boolean not null default false,
   accounts        jsonb not null default '{"wages":"6100","social":"6110","tax":"2300","ni":"2310","funds":"2320","net":"2330","other":"2340"}',
@@ -180,6 +181,17 @@ create table public.pay_absences (
   created_at  timestamptz not null default now(), updated_at timestamptz not null default now(),
   foreign key (employee_id, client_id) references public.pay_employees(id, client_id) on delete restrict
 );
+-- monthly totals for an employee without daily attendance
+create table public.pay_monthly (
+  id          uuid primary key default gen_random_uuid(),
+  client_id   uuid not null, employee_id uuid not null,
+  period      date not null check (extract(day from period) = 1),
+  days        numeric(5,2) not null default 0 check (days between 0 and 31), hours numeric(6,2) not null default 0 check (hours between 0 and 400),
+  ot1         numeric(6,2) not null default 0 check (ot1 between 0 and 200), ot2 numeric(6,2) not null default 0 check (ot2 between 0 and 200), rest numeric(6,2) not null default 0 check (rest between 0 and 200),
+  created_at  timestamptz not null default now(), updated_at timestamptz not null default now(),
+  unique (employee_id, period),
+  foreign key (employee_id, client_id) references public.pay_employees(id, client_id) on delete restrict
+);
 create extension if not exists btree_gist with schema extensions;
 alter table public.pay_absences add constraint pay_absences_no_overlap
   exclude using gist (employee_id extensions.gist_uuid_ops with =, daterange(start_date, end_date, '[]') with &&);
@@ -212,6 +224,17 @@ create table public.pay_results (
   foreign key (run_id, client_id) references public.pay_runs(id, client_id) on delete cascade,
   foreign key (employee_id, client_id) references public.pay_employees(id, client_id) on delete restrict
 );
+-- what was already reported to the authorities. A mark belongs to one locked run, so a later correction shows it as outdated
+create table public.pay_reports (
+  id          uuid primary key default gen_random_uuid(),
+  client_id   uuid not null, period date not null check (extract(day from period) = 1),
+  kind        text not null check (kind in ('102_ni', '102_tax', 'funds', '126')),
+  run_id      uuid not null, reported_on date not null, reference text not null default '',
+  created_at  timestamptz not null default now(), updated_at timestamptz not null default now(),
+  unique (client_id, period, kind),
+  foreign key (run_id, client_id) references public.pay_runs(id, client_id) on delete restrict
+);
+create index pay_monthly_c    on public.pay_monthly (client_id, period);
 create index pay_attendance_c on public.pay_attendance (client_id, work_date);
 create index pay_absences_c   on public.pay_absences (client_id, start_date);
 create index pay_items_c      on public.pay_items (client_id, from_month);
@@ -310,18 +333,18 @@ begin
 end $$;
 
 do $$ declare t text; begin
-  foreach t in array array['pay_params','pay_employers','pay_employees','pay_secrets','pay_terms','pay_tax101','pay_components','pay_items','pay_attendance','pay_absences','pay_runs'] loop
+  foreach t in array array['pay_params','pay_employers','pay_employees','pay_secrets','pay_terms','pay_tax101','pay_components','pay_items','pay_attendance','pay_absences','pay_monthly','pay_reports','pay_runs'] loop
     execute format('create trigger zz_audit after insert or update or delete on public.%I for each row execute function public.pay_audit()', t);
   end loop;
-  foreach t in array array['pay_params','pay_employers','pay_employees','pay_terms','pay_components','pay_items','pay_attendance','pay_absences'] loop
+  foreach t in array array['pay_params','pay_employers','pay_employees','pay_terms','pay_components','pay_items','pay_attendance','pay_absences','pay_monthly','pay_reports'] loop
     execute format('create trigger aa_touch before update on public.%I for each row execute function public.pay_touch()', t);
   end loop;
-  foreach t in array array['pay_params','pay_employers','pay_employees','pay_secrets','pay_terms','pay_tax101','pay_components','pay_items','pay_attendance','pay_absences','pay_runs','pay_results'] loop
+  foreach t in array array['pay_params','pay_employers','pay_employees','pay_secrets','pay_terms','pay_tax101','pay_components','pay_items','pay_attendance','pay_absences','pay_monthly','pay_reports','pay_runs','pay_results'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from public, anon, authenticated', t);
   end loop;
   -- typed in by the office directly
-  foreach t in array array['pay_employers','pay_terms','pay_tax101','pay_items','pay_attendance','pay_absences'] loop
+  foreach t in array array['pay_employers','pay_terms','pay_tax101','pay_items','pay_attendance','pay_absences','pay_monthly','pay_reports'] loop
     execute format('grant select, insert, update, delete on public.%I to authenticated', t);
     execute format('create policy "%s office" on public.%I for all to authenticated using ((select public.office_can(client_id))) with check ((select public.office_can(client_id)))', t, t);
   end loop;
@@ -417,6 +440,7 @@ create or replace function public.pay_inputs_raw(p_client uuid, p_period date) r
     'tax101', (select coalesce(jsonb_agg(to_jsonb(t) - 'notes' order by t.employee_id), '[]') from (select distinct on (x.employee_id) x.* from public.pay_tax101 x, m where x.client_id = p_client and x.year = extract(year from p_period) and x.valid_from <= m.z order by x.employee_id, x.version desc) t),
     'items', (select coalesce(jsonb_agg((to_jsonb(i) - 'updated_at') || jsonb_build_object('component', to_jsonb(c) - 'updated_at') order by i.employee_id, c.code, i.id), '[]') from public.pay_items i join public.pay_components c on c.id = i.component_id where i.client_id = p_client and i.from_month <= p_period and (i.to_month is null or i.to_month >= p_period)),
     'attendance', (select coalesce(jsonb_agg(to_jsonb(t) - 'updated_at' - 'note' order by t.employee_id, t.work_date, t.time_in), '[]') from public.pay_attendance t, m where t.client_id = p_client and t.work_date between m.w and m.z),
+    'monthly', (select coalesce(jsonb_agg(to_jsonb(t) - 'updated_at' order by t.employee_id), '[]') from public.pay_monthly t where t.client_id = p_client and t.period = p_period),
     'absences', (select coalesce(jsonb_agg(to_jsonb(t) - 'updated_at' - 'note' order by t.employee_id, t.start_date), '[]') from public.pay_absences t, m where t.client_id = p_client and t.start_date <= m.z and t.end_date >= m.a),
     'history', (select coalesce(jsonb_agg(jsonb_build_object('employee_id', r.employee_id, 'period', u.period, 'taxable', r.taxable, 'tax', r.income_tax, 'relief', r.snapshot #> '{tax,relief}', 'ni_regular', r.snapshot #> '{bases,ni_regular}', 'ni_spread', nullif(r.snapshot #> '{bases,ni_spread}', 'null'), 'regular', r.snapshot #> '{bases,regular}', 'vac', r.snapshot #> '{leave,vacation}', 'sick', r.snapshot #> '{leave,sick}') order by r.employee_id, u.period), '[]')
         from public.pay_results r join public.pay_runs u on u.id = r.run_id where r.client_id = p_client and u.status = 'locked' and u.period < p_period),
@@ -554,13 +578,14 @@ begin
 end $$;
 
 -- the month across all employers, for the office payroll board
-create or replace function public.pay_board(p_period date) returns table (client_id uuid, business_name text, employees bigint, status text, run_no int, gross numeric, net numeric, due_102 numeric)
+create or replace function public.pay_board(p_period date) returns table (client_id uuid, business_name text, employees bigint, status text, run_no int, gross numeric, net numeric, due_102 numeric, tax_period int, reported jsonb)
 language plpgsql stable security definer set search_path = '' as $$
 begin
   perform public.acc_require_office();
   return query select e.client_id, coalesce(nullif(s.legal_name, ''), c.business_name),
       (select count(*) from public.pay_employees x where x.client_id = e.client_id and x.start_date < p_period + interval '1 month' and (x.end_date is null or x.end_date >= p_period)),
-      r.status, r.run_no, y.g, y.n, y.d
+      r.status, r.run_no, y.g, y.n, y.d, e.tax_period,
+      (select coalesce(jsonb_object_agg(p.kind, p.run_id = r.id), '{}') from public.pay_reports p where p.client_id = e.client_id and p.period = p_period)
     from public.pay_employers e join public.clients c on c.id = e.client_id and c.office_access left join public.acc_settings s on s.client_id = e.client_id
     left join lateral (select u.id, u.status, u.run_no from public.pay_runs u where u.client_id = e.client_id and u.period = p_period and u.status <> 'superseded' order by u.run_no desc limit 1) r on true
     left join lateral (select sum(z.gross) g, sum(z.net) n, sum(z.income_tax + z.wage_tax + z.ni_ee + z.health + z.ni_er) d from public.pay_results z where z.run_id = r.id) y on true

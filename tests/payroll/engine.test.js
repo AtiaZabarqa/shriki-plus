@@ -5,7 +5,7 @@ const EMP = { id: 'e', client_id: 'c', emp_no: '1', first_name: 'א', last_name:
 const TERM = { employee_id: 'e', effective_from: '2024-01-01', pay_type: 'monthly', rate: 12000, position_pct: 100, daily_hours: 8.6, overtime: 'paid', travel_daily: 0, travel_monthly: 0, recuperation: 'none', recuperation_month: null, pension_from: null, pension_ee: 6, pension_er: 6.5, severance_er: 6, pension_cap: 'full', study_from: null, study_ee: 0, study_er: 0, vacation_days: null };
 const F101 = { employee_id: 'e', id: 'f', year: 2026, version: 1, job: 'main', resident: true, children: [], extra_points: [], coordination: null, settlement_pct: 0, settlement_cap: 0, signed_at: '2026-01-01' };
 const ER = { client_id: 'c', work_week: 5, month_hours: 182, day_minutes: 516, short_day: null, short_minutes: 456, week_minutes: 2520, tax_method: 'monthly', wage_tax: false, deductions_file: '', ni_file: '' };
-const go = (o = {}) => E.run({ period: o.period || '2026-11-01', business: {}, params: { data: P }, employer: { ...ER, ...o.er }, employees: [{ ...EMP, ...o.emp }], terms: (o.terms || [{}]).map(t => ({ ...TERM, ...t })), tax101: o.f101 === null ? [] : [{ ...F101, ...o.f101 }], items: o.items || [], attendance: (o.att || []).map(a => ({ employee_id: 'e', break_min: 0, day_type: 'regular', status: 'approved', ...a })), absences: (o.abs || []).map(a => ({ employee_id: 'e', day_value: null, ...a })), history: (o.hist || []).map(h => ({ employee_id: 'e', ...h })), locked: o.locked || null })[0];
+const go = (o = {}) => E.run({ period: o.period || '2026-11-01', business: {}, params: { data: P }, employer: { ...ER, ...o.er }, employees: [{ ...EMP, ...o.emp }], terms: (o.terms || [{}]).map(t => ({ ...TERM, ...t })), tax101: o.f101 === null ? [] : [{ ...F101, ...o.f101 }], items: o.items || [], attendance: (o.att || []).map(a => ({ employee_id: 'e', break_min: 0, day_type: 'regular', status: 'approved', ...a })), monthly: o.mon ? [{ employee_id: 'e', days: 0, hours: 0, ot1: 0, ot2: 0, rest: 0, ...o.mon }] : [], absences: (o.abs || []).map(a => ({ employee_id: 'e', day_value: null, ...a })), history: (o.hist || []).map(h => ({ employee_id: 'e', ...h })), locked: o.locked || null })[0];
 const item = (code, kind, rate, f = {}) => ({ employee_id: 'e', rate, qty: 1, note: '', component: { code, name: code, kind, taxable: false, ni: false, pension: false, study: false, irregular: false, ...f } });
 const has = (r, t) => r.warnings.some(w => w.text.includes(t)), blocked = r => r.warnings.some(w => w.level === 'block');
 const L = (r, c) => r.earnings.find(x => x.code === c)?.amount;
@@ -22,15 +22,15 @@ test('published: combined employee and employer rates per category add up to the
 });
 
 /* worked out by hand */
-test('12,000 single man: tax 971.50, net 10,176.64', () => {
+test('12,000 single man: tax 971.50, net 10,176.50', () => {
   // 701 + 427 + 388 = 1516.00 ; 2.25 * 242 = 544.50 ; 80.11 + 300.79 ; 248.81 + 222.15
-  const r = go(), t = r.totals; A.deepEqual([t.gross, t.income_tax, t.ni_ee, t.health, t.net, t.ni_er], [12000, 971.5, 380.9, 470.96, 10176.64, 673.98]); A.equal(blocked(r), false);
+  const r = go(), t = r.totals; A.deepEqual([t.gross, t.income_tax, t.ni_ee, t.health, t.net, t.ni_er], [12000, 971.5, 381, 471, 10176.5, 673.84]); A.equal(blocked(r), false);
 });
 test('bracket edges', () => { A.equal(E.progressive(701000, P.tax.brackets), 70100); A.equal(E.progressive(1006000, P.tax.brackets), 112800); A.equal(E.progressive(6013000, P.tax.brackets), 70100 + 42700 + 178800 + 189100 + 755650 + 631680); A.equal(E.progressive(6013100, P.tax.brackets) - E.progressive(6013000, P.tax.brackets), 50); });
 test('pension and study fund: bases, employer cost, credit', () => {
   const r = go({ terms: [{ pension_from: '2024-01-01', study_from: '2024-01-01', study_ee: 2.5, study_er: 7.5 }] }), t = r.totals;
   A.deepEqual([t.pension_ee, t.pension_er, t.severance_er, t.study_ee, t.study_er], [720, 780, 720, 300, 900]);
-  A.equal(r.tax.pension_credit, 237.65); A.equal(t.income_tax, 733.85); A.equal(t.employer_cost, 12000 + 673.98 + 780 + 720 + 900);
+  A.equal(r.tax.pension_credit, 237.65); A.equal(t.income_tax, 733.85); A.equal(t.employer_cost, 12000 + 673.84 + 780 + 720 + 900);
 });
 test('employer contributions above the ceilings become taxable income', () => {
   const r = go({ terms: [{ rate: 50000, pension_from: '2024-01-01', pension_er: 7.5, severance_er: 8.333, study_from: '2024-01-01', study_ee: 2.5, study_er: 7.5 }] });
@@ -130,4 +130,17 @@ test('hourly vacation day: best three consecutive months of the last year / 90, 
 });
 test('published youth minimum wage: 26.07, 27.94 and 30.92 an hour', () => {
   for (const [born, ok, bad] of [['2011-01-01', 26.07, 26.06], ['2010-01-01', 27.94, 27.93], ['2009-01-01', 30.92, 30.91]]) { const f = rate => blocked(go({ emp: { birth_date: born, ni_category: 'under18' }, terms: [{ pay_type: 'hourly', rate }], att: [day('02', '08:00', '14:00')] })); A.equal(f(ok), false, born); A.equal(f(bad), true, born); }
+});
+
+/* against another payroll system in use at the office (amounts only) */
+test('same insurance to the agora as the office\'s current system, December 2026', () => {
+  for (const [wage, travel, ee, health, er, net] of [[2200, 200, 25, 77, 108.72, 2298], [2500, 0, 26, 81, 112.5, 2393]]) {
+    const r = go({ period: '2026-12-01', terms: [{ rate: wage, position_pct: 25 }], items: travel ? [item('TRAVELFIX', 'earning', travel, { taxable: true, ni: true })] : [], mon: { days: 10, hours: 60 } }), t = r.totals; A.deepEqual([t.ni_ee, t.health, t.ni_er, t.income_tax, t.net], [ee, health, er, 0, net]);
+  }
+  A.equal(Math.round(25 + 77 + 108.72 + 26 + 81 + 112.5), 430);
+});
+test('typed monthly hours: paid, checked against the hourly minimum, and never together with daily attendance', () => {
+  const r = go({ terms: [{ pay_type: 'hourly', rate: 50 }], mon: { days: 12, hours: 90.5, ot1: 4 } }); A.deepEqual([L(r, 'HOURS'), L(r, 'OT1'), r.work.days], [4525, 250, 12]);
+  A.equal(blocked(go({ terms: [{ rate: 2500 }], mon: { days: 10, hours: 70 } })), false); A.ok(has(go({ terms: [{ rate: 2500 }], mon: { days: 22, hours: 182 } }), 'לפי השעות שהוזנו'));
+  A.ok(blocked(go({ mon: { hours: 10 }, att: [day('02', '08:00', '12:00')] })));
 });
