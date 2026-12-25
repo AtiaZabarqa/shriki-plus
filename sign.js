@@ -655,6 +655,33 @@ function share(r) {
   $('sgcp').onclick = async () => { try { await navigator.clipboard.writeText(link); X.toast('הקישור הועתק'); } catch (e) { X.toast(link); } };
 }
 
+/* Engagement-agreement check, shown on the cards that create or send a payment link.
+   Informs only: it never blocks sending the link. */
+async function agreementBox(ctx, clientId, el) {
+  if (!el) return;
+  if (!clientId) { el.innerHTML = ''; return; }
+  const { sb, q, fdate } = ctx, seq = el.dataset.seq = String(+(el.dataset.seq || 0) + 1);
+  const live = () => el.isConnected && el.dataset.seq === seq;
+  const box = (cls, tag, text, actions) => { el.innerHTML = `<div class="card" style="padding:10px 14px;margin:0 0 14px"><div class="row"><b>הסכם התקשרות</b><span class="tag ${cls}">${tag}</span><span class="grow"></span>${actions || ''}</div><div class="note" style="margin-top:4px">${text}</div></div>`; };
+  box('mut', 'בבדיקה', 'בודק אם יש הסכם התקשרות חתום...');
+  try {
+    const rows = await q(sb.from('sign_requests').select('id,token,doc_no,doc_type,title,status,created_at,viewed_at,signed_at,expires_at,signer,pdf_path,payload,client_id,clients(business_name,full_name,business_id,phone,email)').eq('client_id', clientId).eq('doc_type', 'fee').order('created_at', { ascending: false }));
+    const signed = rows.filter(r => r.status === 'signed').sort((a, b) => a.signed_at < b.signed_at ? 1 : -1)[0];
+    const open = rows.find(r => stOf(r) === 'open');
+    let url = '';
+    if (signed && signed.pdf_path) { try { const { data } = await sb.storage.from('sign-docs').createSignedUrl(signed.pdf_path, 3600); url = data?.signedUrl || ''; } catch (e) { /* the status still shows without the file */ } }
+    if (!live()) return;
+    if (signed) return box('good', 'יש הסכם חתום', `נחתם ב-${fdate(signed.signed_at)}${signed.signer?.name ? ' ע"י ' + esc(signed.signer.name) : ''} · ${esc(signed.doc_no)}`, url ? `<a class="btn g s" href="${esc(url)}" target="_blank" rel="noopener">פתיחת ההסכם</a>` : '');
+    if (open) {
+      box('warn', 'ממתין לחתימה', `נשלח ב-${fdate(open.created_at)} · ${open.viewed_at ? 'הלקוח פתח ועוד לא חתם' : 'הלקוח עוד לא פתח'}`, '<button type="button" class="btn o s" data-agr>שליחת ההסכם שוב</button>');
+      el.querySelector('[data-agr]').onclick = () => { X = ctx; css(); share(open); };
+      return;
+    }
+    box('bad', 'אין הסכם חתום', `לא נמצא במערכת הסכם התקשרות חתום ללקוח הזה.${rows.some(r => stOf(r) === 'expired') ? ' הסכם שנשלח בעבר פג תוקף.' : ''} אפשר לשלוח את הקישור גם בלי הסכם.`, '<button type="button" class="btn o s" data-agr>שליחת הסכם לחתימה</button>');
+    el.querySelector('[data-agr]').onclick = () => newRequest(ctx, clientId).catch(ctx.fail);
+  } catch (e) { console.error(e); if (live()) box('mut', 'לא נבדק', 'לא הצלחנו לבדוק אם יש הסכם. אפשר לבדוק במסך "מסמכים לחתימה".'); }
+}
+
 async function newRequest(ctx, presetId) {
   X = ctx; css();
   const { sb, q, openModal, closeModal } = X;
@@ -755,5 +782,5 @@ async function newRequest(ctx, presetId) {
   };
 }
 
-window.ShrikiSign = { page, office, newRequest, DOC_NAMES };
+window.ShrikiSign = { page, office, newRequest, agreementBox, DOC_NAMES };
 })();
