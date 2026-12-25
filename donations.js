@@ -6,7 +6,7 @@
 let X = null;   // helpers from app.js: sb, esc, toast, fail, fdate, route
 const setCtx = ctx => { X = ctx; };
 
-const required = (d, s) => d.doc_type === 'donation' && d.status === 'issued' && !!s?.sec46_number;
+const required = (d, s) => ['donation', 'donation_cancel'].includes(d.doc_type) && d.status === 'issued' && !!s?.sec46_number;
 const missing = (d, s) => required(d, s) && !d.ita_report_number;
 
 async function call(body) {
@@ -43,7 +43,7 @@ function validate(ed, s, pays) {
 
 /* on the printed receipt, apart from the receipt number */
 function printLine(d) {
-  if (d.doc_type !== 'donation' || !d.ita_report_number) return '';
+  if (!['donation', 'donation_cancel'].includes(d.doc_type) || !d.ita_report_number) return '';
   return `<div class="al"><b>פרטי התרומה דווחו לרשות המסים</b> · מספר דיווח: ${X.esc(d.ita_report_number)} · <span dir="ltr">TAX CONFIRMATION NUMBER ${X.esc(d.ita_report_number)}</span></div>`;
 }
 
@@ -56,6 +56,44 @@ function viewBox(d, s) {
 function bindView(d) {
   const b = document.getElementById('v_ita'); if (!b) return;
   b.onclick = async () => { b.disabled = true; const n = await report(d.id, true); if (n) X.route(); else b.disabled = false; };
+}
+
+/* cancelling a donation receipt: in full (a mistake in the donor's details) or in part (a refund).
+   The database keeps the original receipt's date, so the cancellation falls in the same tax year. */
+function cancelForm(d, docs, s, done) {
+  const { esc, money, PM, r2 } = X;
+  const off = r2(docs.filter(x => x.linked_doc_id === d.id && x.doc_type === 'donation_cancel' && x.status === 'issued').reduce((a, x) => a + +x.total, 0));
+  const left = r2(+d.total - off);
+  if (left <= 0) return X.toast('הקבלה כבר בוטלה במלואה', true);
+  if (required(d, s) && !d.ita_report_number) return X.toast('יש לדווח קודם את הקבלה המקורית לרשות המסים, ורק אז לבטל אותה', true);
+  const paidBy = (d.payments || []).find(p => +p.amount)?.method || 'transfer';
+  X.openModal(`<div class="sh"><h2>ביטול קבלה על תרומה ${esc(d.number)}</h2><button class="x" id="mx" aria-label="סגירה">×</button></div>
+   <form id="dcf"><p class="note" style="margin-top:0">יופק מסמך "ביטול קבלה על תרומה" שמתייחס לקבלה ${esc(d.number)}${required(d, s) ? ' ומדווח לרשות המסים' : ''}. הקבלה המקורית נשארת במערכת ולא נמחקת.${off ? ` כבר בוטלו ${money(off)}.` : ''}</p>
+   <label class="chk"><input type="radio" name="kind" value="full" checked> ביטול מלא (${money(left)}) — למשל טעות בשם או בת.ז של התורם</label>
+   <label class="chk"><input type="radio" name="kind" value="part"> ביטול חלקי — החזר של חלק מהתרומה</label>
+   <div class="fg" style="margin-top:10px"><label class="f">סכום הביטול<input name="amount" type="number" step="0.01" min="0.01" max="${left}" value="${left}" readonly></label>
+   <label class="f">אמצעי ההחזר<select name="method">${Object.entries(PM).filter(([k]) => !['other', 'check'].includes(k)).map(([k, v]) => `<option value="${k}" ${k === paidBy ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+   <label class="f">תאריך ההחזר<input name="date" type="date" value="${X.today()}"></label><label class="f">אסמכתא<input name="ref"></label></div>
+   <label class="f" style="margin-top:8px">סיבת הביטול<input name="notes" required placeholder="למשל: טעות בשם התורם, או החזר לבקשת התורם"></label>
+   <p class="note">אחרי ביטול מלא בגלל טעות, מפיקים קבלה חדשה עם הפרטים הנכונים ובתאריך המקורי.</p>
+   <div class="row" style="margin-top:12px"><button class="btn r">הפקת הביטול</button></div></form>`);
+  document.getElementById('mx').onclick = X.closeModal;
+  const f = document.getElementById('dcf');
+  f.onchange = () => { const part = f.kind.value === 'part'; f.amount.readOnly = !part; if (!part) f.amount.value = left; };
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const amount = r2(f.amount.value);
+    if (!(amount > 0) || amount > left) return X.toast(`סכום הביטול צריך להיות בין 0.01 ל-${money(left)}`, true);
+    if (!await X.confirmBox('ביטול קבלה על תרומה', `להפיק ביטול על סך ${money(amount)} לקבלה ${d.number}? לא ניתן לערוך את הביטול אחרי ההפקה.`, 'הפקת הביטול')) return;
+    try {
+      const row = { client_id: d.client_id, doc_type: 'donation_cancel', doc_date: d.doc_date, linked_doc_id: d.id, contact_id: d.contact_id, customer: d.customer, lines: [], discount: 0, vat_mode: 'exempt',
+        payments: [{ method: f.method.value, amount, date: f.date.value || X.today(), ref: f.ref.value.trim() }], notes: f.notes.value.trim() };
+      const n = await X.q(X.sb.from('acc_documents').insert(row).select().single());
+      X.closeModal(); X.toast(`ביטול ${n.number} הופק`);
+      if (required(n, s)) await report(n.id, true);
+      done(n.id);
+    } catch (er) { X.fail(er); }
+  };
 }
 
 /* settings: connect the charity (or the office, as authorized representative) to the Tax Authority */
@@ -98,5 +136,5 @@ function returned(params) {
   history.replaceState(null, '', location.pathname + location.hash.replace(/[?&]ita=[^&]*/, ''));
 }
 
-window.ShrikiDonations = { setCtx, missing, required, report, validate, printLine, viewBox, bindView, card, returned };
+window.ShrikiDonations = { setCtx, missing, required, report, validate, printLine, viewBox, bindView, cancelForm, card, returned };
 })();

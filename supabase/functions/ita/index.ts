@@ -71,7 +71,7 @@ async function connectionFor(clientId: string) {
 }
 
 /* ---------- report one receipt ---------- */
-function payload(d: any, s: any) {
+function payload(d: any, s: any, base: any) {
   const charity = digits(s.tax_id);
   if (charity.length !== 9) throw new Error("מספר העמותה בהגדרות חייב להיות בן 9 ספרות");
   const pays = (d.payments ?? []).filter((p: any) => +p.amount);
@@ -89,10 +89,12 @@ function payload(d: any, s: any) {
     date_Receipt: d.doc_date,
     date_issuance_Receipt: ilDate(d.created_at),
     NIS_in_Amount: r2(d.total),
-    type_Document: "405",
+    type_Document: d.doc_type === "donation_cancel" ? "410" : "405",
     method_Payment: method,
     Accounting_software_number: digits(env("ITA_SOFTWARE_NUMBER")) || charity.slice(0, 8),
   };
+  // a cancellation names the report number of the receipt it cancels
+  if (d.doc_type === "donation_cancel") p.number_document_Base = String(base.ita_report_number);
   if (method === "03" || method === "10") p.Last_4_credit_card_digits = "9999";
   if (method === "02") {
     const rows = pays.map((x: any) => ({
@@ -109,13 +111,18 @@ function payload(d: any, s: any) {
 async function report(docId: string) {
   const { data: d } = await db.from("acc_documents").select("*").eq("id", docId).single();
   if (!d) throw new Error("המסמך לא נמצא");
-  if (d.doc_type !== "donation" || d.status !== "issued") throw new Error("מדווחים רק קבלה על תרומה שהופקה");
+  if (!["donation", "donation_cancel"].includes(d.doc_type) || d.status !== "issued") throw new Error("מדווחים רק קבלה על תרומה או ביטול שלה");
   if (d.ita_report_number) return { number: d.ita_report_number, already: true };
   const { data: s } = await db.from("acc_settings").select("*").eq("client_id", d.client_id).single();
   if (!s?.sec46_number) throw new Error("לעמותה אין מספר אישור סעיף 46 בהגדרות");
   const save = (row: Record<string, unknown>) => db.from("acc_documents").update(row).eq("id", d.id);
   try {
-    const body = payload(d, s);
+    let base = null;
+    if (d.doc_type === "donation_cancel") {
+      ({ data: base } = await db.from("acc_documents").select("id, ita_report_number").eq("id", d.linked_doc_id).single());
+      if (!base?.ita_report_number) throw new Error("הקבלה המקורית טרם דווחה. יש לדווח אותה קודם");
+    }
+    const body = payload(d, s, base);
     const c = await connectionFor(d.client_id);
     const res = await fetch(REPORT_URL, {
       method: "POST",
