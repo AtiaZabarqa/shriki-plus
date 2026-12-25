@@ -103,7 +103,7 @@ function frame(solo) {
   $('#app').classList.toggle('solo', !!solo);
   if (solo) return;
   const r = S.route, a = isAdmin();
-  const items = a ? [['#/office', 'grid', 'לוח בקרה'], ['#/office/files', 'book', 'תיקי לקוחות'], ['#/office/review', 'bolt', 'קליטת חומרים'], ['#/office/filings', 'chart', 'דיווחים'], ['#/office/fees', 'users', 'גביית שכ"ט'], ['#/office/sign', 'sign', 'חתימות'], ['https://reports.atia-shriki.com', 'doc', 'דוחות שנתיים'], ['#/office/settings', 'gear', 'הגדרות']]
+  const items = a ? [['#/office', 'grid', 'לוח בקרה'], ['#/office/files', 'book', 'תיקי לקוחות'], ['#/office/review', 'bolt', 'קליטת חומרים'], ['#/office/filings', 'chart', 'דיווחים'], ['#/office/fees', 'users', 'גביית שכ"ט'], ['#/office/sign', 'sign', 'חתימות'], ['https://reports.atia-shriki.com', 'doc', 'דוחות שנתיים'], ['https://atia-shriki.com/office-uploads.html', 'doc', 'מסמכי לקוחות'], ['#/office/settings', 'gear', 'הגדרות']]
     : [['#/biz', 'grid', 'העסק שלי'], ['#/biz/new', 'doc', 'מסמך חדש'], ['#/biz/expenses', 'bolt', 'הוצאות'], ['#/biz/office', 'link', 'המשרד שלי'], ['#/biz/settings', 'gear', 'הגדרות']];
   const cur = location.hash.split('?')[0] || (a ? '#/office' : '#/biz');
   const isCur = h => cur === h || (h !== '#/office' && h !== '#/biz' && cur.startsWith(h));
