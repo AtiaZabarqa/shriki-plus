@@ -209,7 +209,7 @@ function pageLogin() {
   authShell(`<h2 style="font-size:26px">כניסה</h2><p class="note" style="margin:6px 0 18px">ברוכים הבאים לשריקי פלוס</p>
   <form id="lf"><div class="fg"><label class="f">דוא"ל<input name="email" type="email" autocomplete="email" required></label><label class="f">סיסמה<input name="password" type="password" autocomplete="current-password" required></label></div>
   <button class="btn" style="width:100%;margin-top:16px">כניסה</button></form>
-  <div class="row" style="justify-content:space-between;margin-top:14px"><a href="#/join">פתיחת חשבון חדש</a><a href="#/plans">מסלולים ומחירים</a><a href="#" id="forgot">שכחתי סיסמה</a></div>`);
+  <div class="row" style="justify-content:space-between;margin-top:14px"><a href="#/join">פתיחת חשבון חדש</a><a href="#/plans">מסלולים ומחירים</a><a href="#" id="forgot">שכחתי סיסמה</a></div>${window.ShrikiApp.installed() ? '' : '<a class="btn g" href="#/app" style="width:100%;margin-top:16px">התקנת האפליקציה בטלפון</a>'}`);
   $('#lf').onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target);
     const { error } = await sb.auth.signInWithPassword({ email: String(f.get('email')).trim(), password: f.get('password') });
@@ -1098,6 +1098,7 @@ async function route() {
       const office = S.profile ? isAdmin() : !!S.session && (await sb.from('profiles').select('role').eq('id', S.session.user.id).maybeSingle()).data?.role === 'admin';
       return await window.ShrikiPlans.page({ ...plansCtx(), isAdmin: office }, h => { frame(true); $('#view').innerHTML = h + window.ShrikiLegal.footer(); });
     }
+    if (r[0] === 'app') return window.ShrikiApp.page({ signedIn: !!S.session, toast }, h => { frame(true); $('#view').innerHTML = h + window.ShrikiLegal.footer(); });
     if (window.ShrikiLegal.has(r[0])) return window.ShrikiLegal.page(r[0], { signedIn: !!S.session }, h => { frame(true); $('#view').innerHTML = h; });
     if (!S.session) { if (r[0] === 'join') return pageJoin(); return pageLogin(); }
     const g = await SEC.gate();
@@ -1138,7 +1139,7 @@ async function route() {
     const c = S.client, s = S.settings;
     const dp = await window.ShrikiPlans.state(plansCtx());
     if (dp?.blocked && !['plan', 'docs', 'doc', 'office', 'open', 'settings'].includes(r[1])) return window.ShrikiPlans.blocked(plansCtx(), dp);
-    if (!r[1]) { await bizHome(); $('#hs').onsubmit = e => { e.preventDefault(); go('#/biz/docs?q=' + encodeURIComponent(e.target.q.value.trim())); }; window.ShrikiBackup.remind(plansCtx(), '#/biz/settings', c.id); return window.ShrikiPlans.banner(plansCtx(), dp); }
+    if (!r[1]) { await bizHome(); $('#hs').onsubmit = e => { e.preventDefault(); go('#/biz/docs?q=' + encodeURIComponent(e.target.q.value.trim())); }; window.ShrikiBackup.remind(plansCtx(), '#/biz/settings', c.id); window.ShrikiApp.banner(); return window.ShrikiPlans.banner(plansCtx(), dp); }
     if (r[1] === 'docs') { view(crumb('מסמכים', 'כל המסמכים שהפקת', '#/biz') + await docsList(c.id, s, '#/biz')); return bindDocFilter('#/biz'); }
     if (r[1] === 'new') { if (!s.client_can_issue) return view(crumb('הפקת מסמכים אינה פעילה', 'פנו למשרד', '#/biz')); return await docEditor(c.id, s, '#/biz', '#/biz/docs'); }
     if (r[1] === 'doc') return await docView(c.id, s, '#/biz', r[2], '#/biz/docs');

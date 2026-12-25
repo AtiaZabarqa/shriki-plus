@@ -21,7 +21,7 @@ const addCss = () => { if (styled) return; styled = true; const s = document.cre
 
 const LINKS = [['#/terms', 'תנאי שימוש'], ['#/privacy', 'מדיניות פרטיות'], ['#/security', 'אבטחת מידע'], ['#/accessibility', 'הצהרת נגישות'], ['#/contact', 'יצירת קשר ותמיכה']];
 const footer = () => { addCss(); return footerHtml(); };
-const footerHtml = () => `<nav class="legalfoot" aria-label="מידע משפטי">${LINKS.map(([h, t]) => `<a href="${h}">${t}</a>`).join('')}</nav>`;
+const footerHtml = () => `<nav class="legalfoot" aria-label="מידע משפטי">${window.ShrikiApp?.installed() ? '' : '<a href="#/app">התקנת האפליקציה</a>'}${LINKS.map(([h, t]) => `<a href="${h}">${t}</a>`).join('')}</nav>`;
 const contactLines = `<ul><li>טלפון: <a href="tel:${O.phone}" dir="ltr">${O.phone}</a></li><li>וואטסאפ: <a href="https://wa.me/${O.wa}" target="_blank" rel="noopener">שליחת הודעה</a></li><li>דוא"ל: <a href="mailto:${O.email}">${O.email}</a></li><li>דואר: ${O.address}</li></ul>`;
 
 const PAGES = {
