@@ -1093,7 +1093,11 @@ async function route() {
     if (LINK.error) { LINK.error = false; toast('הקישור במייל פג או כבר נוצל. אפשר להיכנס עם הסיסמה, או לבקש קישור חדש', true); }
     if (r[0] === 'pay') return await pagePay(r[1]);
     if (r[0] === 'sign') return await window.ShrikiSign.page(r[1], signCtx());
-    if (r[0] === 'plans') return await window.ShrikiPlans.page(plansCtx(), h => { frame(true); $('#view').innerHTML = h + window.ShrikiLegal.footer(); });
+    if (r[0] === 'plans') {
+      // only decides whether to show the edit link; S.profile itself is loaded after the 2FA gate below
+      const office = S.profile ? isAdmin() : !!S.session && (await sb.from('profiles').select('role').eq('id', S.session.user.id).maybeSingle()).data?.role === 'admin';
+      return await window.ShrikiPlans.page({ ...plansCtx(), isAdmin: office }, h => { frame(true); $('#view').innerHTML = h + window.ShrikiLegal.footer(); });
+    }
     if (window.ShrikiLegal.has(r[0])) return window.ShrikiLegal.page(r[0], { signedIn: !!S.session }, h => { frame(true); $('#view').innerHTML = h; });
     if (!S.session) { if (r[0] === 'join') return pageJoin(); return pageLogin(); }
     const g = await SEC.gate();
