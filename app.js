@@ -189,6 +189,7 @@ function paper(d, s, logoUrl, allDocs) {
   }
   if (hasPays(d.doc_type) && (d.payments || []).some(p => +p.amount)) h += `<h4>פרטי התקבולים</h4><table><thead><tr><th>אמצעי תשלום</th><th>תאריך</th><th>אסמכתא</th><th class="n">סכום</th></tr></thead><tbody>${d.payments.filter(p => +p.amount).map(p => `<tr><td>${esc(PM[p.method] || p.method)}</td><td>${esc(fdate(p.date || d.doc_date))}</td><td>${esc(p.method === 'check' && p.bank ? `צ'ק ${p.ref}, בנק ${p.bank}, סניף ${p.branch}, חשבון ${p.account}` : p.ref || '')}</td><td class="n">${money(p.amount)}</td></tr>`).join('')}</tbody></table><div class="tot"><div class="g"><span>סה"כ התקבל</span><span>${money((d.payments || []).reduce((a, p) => a + (+p.amount || 0), 0))}</span></div></div>`;
   if (['invoice', 'invoice_receipt'].includes(d.doc_type) && dealer) { if (d.allocation_number) h += `<div class="al">מספר הקצאה: ${esc(d.allocation_number)}</div>`; else if (c.is_vat_dealer && +d.net > +(s?.alloc_min || 5000)) h += `<div class="al miss">נדרש מספר הקצאה מרשות המסים</div>`; }
+  h += window.ShrikiDonations.printLine(d);
   if (d.doc_type === 'donation' && s?.sec46_number) h += `<div class="note">התרומה מוכרת לזיכוי ממס לפי סעיף 46 לפקודת מס הכנסה · אישור מס׳ ${esc(s.sec46_number)}</div>`;
   if (d.notes) h += `<div class="note">${esc(d.notes)}</div>`;
   if (s?.bank_details && ['invoice', 'payment_request', 'quote'].includes(d.doc_type)) h += `<div class="note"><b>פרטי תשלום:</b> ${esc(s.bank_details)}</div>`;
@@ -300,7 +301,7 @@ async function bizHome() {
     <div class="sect"><h2>מודולים</h2></div>` +
     tiles([['docs', 'מסמכים', '#/biz/docs', 'חשבוניות וקבלות'], ['customers', 'לקוחות', '#/biz/customers'], ['income', 'הכנסות', '#/biz/docs'], ['expenses', 'הוצאות', '#/biz/expenses', null, pend || null], ['suppliers', 'ספקים', '#/biz/expenses'], ['office', 'המשרד שלי', '#/biz/office', c.office_access ? 'מחובר' : 'לא מחובר'], ['settings', 'הגדרות העסק', '#/biz/settings']]) +
     `<div class="two"><div class="card"><h2 style="margin-bottom:10px">מסמכים שהפקתי לפי חודש · ${y}</h2><div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;align-items:end;height:170px">${byM.map((v, i) => `<div title="${MONTHS[i]}: ${money(v)}" style="height:${Math.max(0, v) / mx * 100}%;background:var(--blue);border-radius:4px 4px 0 0;min-height:2px"></div>`).join('')}</div><div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;font-size:11px;color:var(--mut);text-align:center;margin-top:6px">${MONTHS.map(m => `<span>${m.slice(0, 3)}</span>`).join('')}</div></div>
-    <div class="card"><h2 style="margin-bottom:12px">דורש טיפול</h2>${miss.map(d => `<div class="alert bad" style="cursor:pointer" data-href="#/biz/doc/${d.id}">${esc(DT[d.doc_type])} ${esc(d.number)} — חסר מספר הקצאה</div>`).join('')}${pend ? `<div class="alert">${pend} הוצאות ממתינות לבדיקת המשרד</div>` : ''}${c.office_access ? `<div class="alert blue">הנהלת החשבונות והדיווחים מטופלים על ידי ${esc(CFG.officeName)}</div>` : `<div class="alert">המשרד לא מחובר לעסק. <a href="#/biz/office">לחיבור</a></div>`}${!miss.length && !pend ? '<div class="alert good">הכול מסודר</div>' : ''}</div></div>`);
+    <div class="card"><h2 style="margin-bottom:12px">דורש טיפול</h2>${miss.map(d => `<div class="alert bad" style="cursor:pointer" data-href="#/biz/doc/${d.id}">${esc(DT[d.doc_type])} ${esc(d.number)} — חסר מספר הקצאה</div>`).join('')}${docs.filter(d => window.ShrikiDonations.missing(d, s)).map(d => `<div class="alert bad" style="cursor:pointer" data-href="#/biz/doc/${d.id}">${esc(DT[d.doc_type])} ${esc(d.number)} — טרם דווחה לרשות המסים</div>`).join('')}${pend ? `<div class="alert">${pend} הוצאות ממתינות לבדיקת המשרד</div>` : ''}${c.office_access ? `<div class="alert blue">הנהלת החשבונות והדיווחים מטופלים על ידי ${esc(CFG.officeName)}</div>` : `<div class="alert">המשרד לא מחובר לעסק. <a href="#/biz/office">לחיבור</a></div>`}${!miss.length && !pend ? '<div class="alert good">הכול מסודר</div>' : ''}</div></div>`);
 }
 
 /* ---- documents list (shared biz + office) ---- */
@@ -396,13 +397,16 @@ async function docEditor(cid, s, base, backTo) {
       if (!(t === 'receipt' && isDealer(s)) && !ed.lines.some(l => l.description.trim() && +l.qty && +l.price)) return toast('יש להזין לפחות שורה אחת עם תיאור, כמות ומחיר', true);
       if (c.total <= 0) return toast('סכום המסמך חייב להיות חיובי', true);
       if (hasPays(t) && ed.payments.some(p => +p.amount && p.method === 'check' && ![p.bank, p.branch, p.account, p.ref].every(v => /^\d+$/.test(String(v || '').trim())))) return toast('בתשלום בצ׳ק יש למלא בנק, סניף, חשבון ומספר צ׳ק, בספרות בלבד', true);
+      const donErr = window.ShrikiDonations.validate(ed, s, ed.payments || []); if (donErr) return toast(donErr, true);
       if (!await confirmBox('הפקת ' + DT[t], `להפיק ${DT[t]} על סך ${money(c.total)} ל${ed.customer.name}? לאחר ההפקה לא ניתן לערוך את המסמך.`, 'הפקה')) return;
       try {
         let contactId = ed.contact_id || null;
         if (!contactId && ed.saveContact) { const nc = await q(sb.from('acc_contacts').insert({ client_id: cid, kind: 'customer', name: ed.customer.name.trim(), tax_id: ed.customer.tax_id || '', address: ed.customer.address || '', email: ed.customer.email || '', phone: ed.customer.phone || '', is_vat_dealer: !!ed.customer.is_vat_dealer }).select().single()); contactId = nc.id; }
         const row = { client_id: cid, doc_type: t, doc_date: ed.doc_date, due_date: ['invoice', 'payment_request', 'quote'].includes(t) && ed.due_date ? ed.due_date : null, contact_id: contactId, customer: ed.customer, lines: (t === 'receipt' && isDealer(s)) ? [] : ed.lines.filter(l => l.description.trim() || +l.price).map(l => ({ description: l.description.trim(), unit: String(l.unit || '').trim() || 'יחידה', qty: +l.qty || 0, price: +l.price || 0 })), discount: +ed.discount || 0, vat_mode: isDealer(s) ? ed.vat_mode : 'exempt', payments: hasPays(t) ? ed.payments.filter(pm => +pm.amount).map(pm => ({ method: pm.method, amount: r2(pm.amount), date: pm.date || ed.doc_date, ref: String(pm.ref || '').trim(), ...(pm.method === 'check' ? { bank: pm.bank.trim(), branch: pm.branch.trim(), account: pm.account.trim() } : {}) })) : [], allocation_number: (ed.allocation_number || '').trim(), notes: ed.notes || '', linked_doc_id: ed.linked_doc_id || null };
         const d = await q(sb.from('acc_documents').insert(row).select().single());
-        toast(`${DT[t]} ${d.number} הופקה`); go(`${base}/doc/${d.id}`);
+        toast(`${DT[t]} ${d.number} הופקה`);
+        if (window.ShrikiDonations.required(d, s)) await window.ShrikiDonations.report(d.id, true);
+        go(`${base}/doc/${d.id}`);
       } catch (e) { fail(e); }
     };
   };
@@ -424,7 +428,7 @@ async function docView(cid, s, base, id, backTo) {
    ${d.doc_type === 'quote' && d.status === 'issued' ? `<button class="btn g" data-href="${base}/new?type=payment_request&from=${d.id}">המרה לחשבון עסקה</button>${isDealer(s) ? `<button class="btn g" data-href="${base}/new?type=invoice_receipt&from=${d.id}">המרה לחשבונית מס/קבלה</button>` : ''}` : ''}
    ${isDealer(s) && ['invoice', 'invoice_receipt'].includes(d.doc_type) && d.status === 'issued' ? `<button class="btn g" data-href="${base}/new?type=credit&from=${d.id}">חשבונית זיכוי</button>` : ''}
    <button class="btn g" data-href="${base}/new?type=${d.doc_type}&from=${d.id}&dup=1">שכפול</button>${['quote', 'payment_request'].includes(d.doc_type) && d.status === 'issued' ? '<button class="btn r" id="v_cancel">ביטול מסמך</button>' : ''}</div>
-   ${!wa ? '<p class="note noprint" style="margin-top:-6px">לשליחה בוואטסאפ הוסיפו טלפון בפרטי הלקוח.</p>' : ''}<div class="pv">${paper(d, own, logo, docs)}</div>`);
+   ${window.ShrikiDonations.viewBox(d, s)}${!wa ? '<p class="note noprint" style="margin-top:-6px">לשליחה בוואטסאפ הוסיפו טלפון בפרטי הלקוח.</p>' : ''}<div class="pv">${paper(d, own, logo, docs)}</div>`);
   $('#v_print').onclick = async () => {
     if (d.status === 'cancelled') return window.print();
     if (!d.original_printed_at && !await confirmBox('הדפסת מקור', 'המקור מודפס פעם אחת בלבד. אחרי הפעם הזאת כל הדפסה תסומן "העתק". להמשיך?', 'הדפסת מקור')) return;
@@ -436,6 +440,7 @@ async function docView(cid, s, base, id, backTo) {
       window.print();
     } catch (e) { fail(e); }
   };
+  window.ShrikiDonations.bindView(d);
   const al = $('#v_alloc'); if (al) al.onclick = () => {
     openModal(`<div class="sh"><h2>מספר הקצאה · ${esc(DT[d.doc_type])} ${esc(d.number)}</h2><button class="x" id="mx" aria-label="סגירה">×</button></div><form id="af"><label class="f">מספר הקצאה<input name="a" value="${esc(d.allocation_number)}" inputmode="numeric" required></label><p class="note"><a href="https://www.gov.il/he/service/request-assignment-number-for-tax-invoice" target="_blank" rel="noopener">בקשת מספר הקצאה באתר רשות המסים</a></p><button class="btn">שמירה</button></form>`);
     $('#mx').onclick = closeModal;
@@ -551,6 +556,7 @@ async function settingsForm(cid, s, asOffice, back) {
   </div></div><div class="row" style="margin-top:14px"><button class="btn">שמירה</button></div></form>`);
   $('#logo').onchange = async e => { const f = e.target.files[0]; if (!f) return; if (f.size > 2 * 1024 * 1024) return toast('הלוגו גדול מדי (עד 2MB)', true); const path = `${cid}/logo/logo-${Date.now()}.${(f.name.split('.').pop() || 'png').toLowerCase()}`; const { error } = await sb.storage.from('acc-files').upload(path, f, { contentType: f.type }); if (error) return fail(error); try { await q(sb.from('acc_settings').update({ logo_path: path }).eq('client_id', cid)); toast('הלוגו נשמר'); route(); } catch (er) { fail(er); } };
   if (!asOffice) { $('#view main').insertAdjacentHTML('beforeend', '<div id="secbox"></div><div id="auditbox"></div>'); $('#secbox').insertAdjacentHTML('beforebegin', '<div id="backupbox"></div>'); window.ShrikiBackup.card('#backupbox', plansCtx(), cid); SEC.card('#secbox'); SEC.auditCard('#auditbox', cid); $('#view main').insertAdjacentHTML('beforeend', window.ShrikiLegal.footer()); }
+  if (s.entity_type === 'amuta') { $('#view main').insertAdjacentHTML('beforeend', '<div id="itabox"></div>'); window.ShrikiDonations.card('#itabox', { clientId: cid, sec46: !!s.sec46_number }); }
   $('#sf').onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target);
     const row = { legal_name: f.get('legal_name'), address: f.get('address'), phone: f.get('phone'), email: f.get('email'), website: f.get('website'), bank_details: f.get('bank_details'), doc_footer: f.get('doc_footer') };
@@ -800,6 +806,7 @@ async function officeSettings() {
   $('#view main').insertAdjacentHTML('beforeend', '<div id="secbox"></div><div id="auditbox"></div>');
   $('#secbox').insertAdjacentHTML('beforebegin', '<div id="backupbox"></div>'); window.ShrikiBackup.card('#backupbox', plansCtx()); $('#view main')?.insertAdjacentHTML('beforeend', window.ShrikiLegal.footer());
   SEC.card('#secbox', { office: true }); SEC.auditCard('#auditbox');
+  $('#secbox').insertAdjacentHTML('afterend', '<div id="itabox"></div>'); window.ShrikiDonations.card('#itabox', { office: true });
   const f = $('#stf'); if (f) f.onsubmit = async e => { e.preventDefault(); try { await q(sb.rpc('staff_add', { p_email: new FormData(f).get('e') })); toast('נוסף'); route(); } catch (er) { fail(er); } };
   document.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { if (!await confirmBox('הסרת איש צוות', `להסיר את ${b.dataset.rm}?`, 'הסרה')) return; try { await q(sb.rpc('staff_remove', { p_email: b.dataset.rm })); route(); } catch (er) { fail(er); } });
 }
@@ -1088,6 +1095,7 @@ async function route() {
   const [path, qs] = (location.hash.slice(1) || '/').split('?');
   S.route = path.split('/').filter(Boolean); S.params = Object.fromEntries(new URLSearchParams(qs || ''));
   const r = S.route;
+  window.ShrikiDonations.returned(S.params);
   try {
     if (r[0] === 'reset' || (LINK.recovery && S.session)) return pageReset();
     if (LINK.error) { LINK.error = false; toast('הקישור במייל פג או כבר נוצל. אפשר להיכנס עם הסיסמה, או לבקש קישור חדש', true); }
@@ -1165,5 +1173,6 @@ sb.auth.onAuthStateChange((ev, session) => {
   if (ev === 'MFA_CHALLENGE_VERIFIED') { S.profile = null; route(); }
 });
 SEC.setCtx(secCtx());
+window.ShrikiDonations.setCtx({ ...secCtx(), fdate });
 sb.auth.getSession().then(({ data }) => { S.session = data.session; route(); });
 })();
