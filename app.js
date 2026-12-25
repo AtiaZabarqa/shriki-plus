@@ -878,10 +878,11 @@ function soShare(r) {
     ? `שלום ${r.business_name}, החיוב החודשי בכרטיס האשראי לא עבר. אפשר לעדכן כרטיס בקישור המאובטח: ${link}\n${CFG.officeName}`
     : `שלום ${r.business_name}, לצורך חיוב חודשי של ${money(r.amount)} (${r.description}) ב-${r.charge_day} לכל חודש, אפשר להזין כרטיס אשראי בקישור המאובטח: ${link}\nהכרטיס נשמר אצל חברת הסליקה בלבד.\n${CFG.officeName}`;
   openModal(`<div class="sh"><h2>קישור להזנת כרטיס · ${esc(r.business_name)}</h2><button class="btn g s" id="fx">סגירה</button></div>
-    <label class="f">הקישור<input value="${esc(link)}" readonly id="solnk"></label>
+    <div id="agr"></div><label class="f">הקישור<input value="${esc(link)}" readonly id="solnk"></label>
     <div class="row" style="margin-top:12px"><button class="btn" id="socp">העתקת קישור</button><a class="btn o" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">שליחה בוואטסאפ</a><a class="btn g" href="mailto:?subject=${encodeURIComponent('הוראת קבע - ' + CFG.officeName)}&body=${encodeURIComponent(msg)}">שליחה במייל</a></div>
     <p class="note">הקישור אישי ללקוח הזה. אפשר גם לשים אותו בכפתור באתר הראשי.</p>`);
   $('#fx').onclick = () => { closeModal(); route(); };
+  window.ShrikiSign.agreementBox(signCtx(), r.client_id, $('#agr'));
   $('#socp').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('הקישור הועתק'); } catch (e) { $('#solnk').select(); } };
 }
 function soEdit(r) {
@@ -949,10 +950,11 @@ const PLS = { open: ['ממתין לתשלום', 'warn'], processing: ['בעיב�
 const linkMsg = (name, amount, link) => `שלום ${name}, לתשלום יתרת שכר הטרחה בסך ${money(amount)} בכרטיס אשראי, בקישור המאובטח: ${link}\nחשבונית מס/קבלה תישלח מיד אחרי התשלום.\n${CFG.officeName}`;
 function payLinkForm(r) {
   openModal(`<div class="sh"><h2>קישור לתשלום · ${esc(r.business_name)}</h2><button class="btn g s" id="fx">סגירה</button></div>
-    <form id="plf"><div class="fg"><label class="f">סכום לתשלום כולל מע"מ<input name="amount" type="number" step="0.01" min="1" required value="${+r.balance > 0 ? r2(r.balance) : ''}"></label><label class="f">תיאור (יופיע בחשבונית)<input name="description" value="תשלום יתרת שכר טרחה ${new Date().getFullYear()}" required maxlength="100"></label><label class="f">מספר תשלומים מקסימלי<select name="max_payments">${[1, 2, 3, 4, 6, 10, 12].map(n => `<option value="${n}">${n === 1 ? 'תשלום אחד' : 'עד ' + n + ' תשלומים'}</option>`).join('')}</select></label></div>
+    <div id="agr"></div><form id="plf"><div class="fg"><label class="f">סכום לתשלום כולל מע"מ<input name="amount" type="number" step="0.01" min="1" required value="${+r.balance > 0 ? r2(r.balance) : ''}"></label><label class="f">תיאור (יופיע בחשבונית)<input name="description" value="תשלום יתרת שכר טרחה ${new Date().getFullYear()}" required maxlength="100"></label><label class="f">מספר תשלומים מקסימלי<select name="max_payments">${[1, 2, 3, 4, 6, 10, 12].map(n => `<option value="${n}">${n === 1 ? 'תשלום אחד' : 'עד ' + n + ' תשלומים'}</option>`).join('')}</select></label></div>
     <p class="note">יתרה נוכחית: ${money(r.balance)}. אחרי התשלום SUMIT מפיקה חשבונית מס/קבלה, והתשלום נרשם כאן אוטומטית.</p>
     <div class="row" style="margin-top:14px"><button class="btn">יצירת קישור</button></div></form>`);
   $('#fx').onclick = closeModal;
+  window.ShrikiSign.agreementBox(signCtx(), r.client_id, $('#agr'));
   $('#plf').onsubmit = async e => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
     try { const [l] = await q(sb.from('office_pay_links').insert({ client_id: r.client_id, amount: r2(d.amount), description: d.description.trim(), max_payments: +d.max_payments }).select()); closeModal(); payLinkShare({ ...l, business_name: r.business_name }); } catch (er) { fail(er); }
@@ -961,9 +963,10 @@ function payLinkForm(r) {
 function payLinkShare(l) {
   const link = payLink(l.token), msg = linkMsg(l.business_name, l.amount, link);
   openModal(`<div class="sh"><h2>קישור לתשלום · ${esc(l.business_name)}</h2><button class="btn g s" id="fx">סגירה</button></div>
-    <p><b>${money(l.amount)}</b> · ${esc(l.description)}</p><label class="f">הקישור<input value="${esc(link)}" readonly id="pllnk"></label>
+    <div id="agr"></div><p><b>${money(l.amount)}</b> · ${esc(l.description)}</p><label class="f">הקישור<input value="${esc(link)}" readonly id="pllnk"></label>
     <div class="row" style="margin-top:12px"><button class="btn" id="plcp">העתקת קישור</button><a class="btn o" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">שליחה בוואטסאפ</a><a class="btn g" href="mailto:?subject=${encodeURIComponent('תשלום שכר טרחה - ' + CFG.officeName)}&body=${encodeURIComponent(msg)}">שליחה במייל</a></div>`);
   $('#fx').onclick = () => { closeModal(); route(); };
+  window.ShrikiSign.agreementBox(signCtx(), l.client_id, $('#agr'));
   $('#plcp').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('הקישור הועתק'); } catch (e) { $('#pllnk').select(); } };
 }
 async function bulkPayLinks(rows) {
