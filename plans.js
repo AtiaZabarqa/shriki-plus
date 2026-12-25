@@ -27,7 +27,7 @@ const css = `.asbrand{background:#fff;border:1px solid var(--line);border-radius
 .pub ol{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:22px;list-style:none;padding:0;margin:22px 0 0;counter-reset:s}.pub ol li{display:block;counter-increment:s}.pub ol li::before{content:counter(s);display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#02d8c8,#0078c2);color:#fff;margin-bottom:10px}
 .pub details{border-bottom:1px solid var(--line);padding:14px 0}.pub summary{cursor:pointer;font-weight:600;font-size:17px}.pub details p{margin:8px 0 0;max-width:65ch}
 .pub .end{background:linear-gradient(135deg,#005f99,#02b9c6);color:#fff;text-align:center}.pub .end .btn{background:#fff;color:var(--blue2);border-color:#fff;margin-top:18px;min-height:50px;font-size:17px}
-@media(max-width:820px){.pub .hero{grid-template-columns:1fr}}`;
+@media(max-width:820px){.pub .hero{grid-template-columns:1fr;padding-block:24px}.pub .inv{display:none}.pub .hero p{margin:10px 0 16px}.pub #plans{padding-top:22px}}`;
 let styled = false;
 const addCss = () => { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = css; document.head.append(s); };
 const brand = `<div class="asbrand"><img src="${LOGO}" alt="AtiaShriki שירותי חשבונאות לכל עסק"></div>`;

@@ -1090,10 +1090,11 @@ async function route() {
   const r = S.route;
   try {
     if (r[0] === 'reset' || (LINK.recovery && S.session)) return pageReset();
-    if (LINK.error) { LINK.error = false; toast('הקישור במייל פג או כבר נוצל. אפשר להיכנס עם הסיסמה, או לבקש קישור חדש', true); }
+    const badLink = LINK.error; if (LINK.error) { LINK.error = false; toast('הקישור במייל פג או כבר נוצל. אפשר להיכנס עם הסיסמה, או לבקש קישור חדש', true); }
     if (r[0] === 'pay') return await pagePay(r[1]);
     if (r[0] === 'sign') return await window.ShrikiSign.page(r[1], signCtx());
-    if (r[0] === 'plans') {
+    // visitors land on the price page; the installed app and a failed email link open the sign-in screen
+    if (r[0] === 'plans' || (!r.length && !S.session && !badLink && !window.ShrikiApp.installed())) {
       // only decides whether to show the edit link; S.profile itself is loaded after the 2FA gate below
       const office = S.profile ? isAdmin() : !!S.session && (await sb.from('profiles').select('role').eq('id', S.session.user.id).maybeSingle()).data?.role === 'admin';
       return await window.ShrikiPlans.page({ ...plansCtx(), isAdmin: office }, h => { frame(true); $('#view').innerHTML = h + window.ShrikiLegal.footer(); });
